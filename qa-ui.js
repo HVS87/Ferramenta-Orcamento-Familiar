@@ -700,6 +700,78 @@ G("objetivos");
   eq(S.objetivos.length, antes, "elimina o objetivo");
 })();
 
+G("estratégias de poupança e investimento");
+(function(){
+  function deslizar(id, valor){
+    var el = document.getElementById(id);
+    if (!el) return false;
+    el.value = valor;
+    el.dispatchEvent(new Event("input", {bubbles:true}));
+    return true;
+  }
+  irA("estrategias");
+  ok(q("#estOut") != null, "a vista das estratégias abre");
+  eq(qq('[data-act="estObjetivo"]').length, 5, "há cinco objetivos");
+
+  // Objetivo por omissão: reforma, com instrumento PPR e controlo de idade
+  eq(S.estrategia.objetivo, "reforma", "começa na reforma");
+  ok(q("#estIdade") != null, "a reforma mostra o controlo de idade (limite do PPR)");
+  ok(q("#estInstrumento") != null, "e o seletor de instrumento");
+
+  // Um deslizador atualiza o resultado sem repintar tudo
+  deslizar("estMensal", 400);
+  eq(S.estrategia.mensal, 400, "o deslizador da poupança mensal atualiza o estado");
+
+  // Trocar para «entrada para casa» muda a forma e faz aparecer a tabela de custos
+  clicar('[data-act="estObjetivo"][data-obj="entrada"]');
+  eq(S.estrategia.objetivo, "entrada", "muda de objetivo");
+  ok(q("#estPrecoCasa") != null, "aparece o preço da casa");
+  ok(q("#estLtv") != null, "e o financiamento do banco");
+  ok(q("#estJovem") != null, "e a opção de comprador jovem");
+  ok(/IMT/.test(q("#estOut").textContent), "a decomposição de custos mostra o IMT");
+  ok(OBJETIVOS_ESTRATEGIA.entrada.instrumentos.indexOf(S.estrategia.instrumento) >= 0,
+     "o instrumento passou a ser um dos compatíveis com o objetivo");
+
+  // A opção «jovem» recalcula (isenção)
+  q("#estJovem").checked = true;
+  q("#estJovem").dispatchEvent(new Event("change", {bubbles:true}));
+  eq(S.estrategia.jovemImt, true, "a marca de jovem fica no estado");
+
+  // «Usar o esforço necessário» ajusta a poupança mensal para atingir a meta
+  var btn = q('[data-act="estUsarEsforco"]');
+  ok(btn != null, "há o botão do esforço necessário");
+  if (btn){
+    btn.click();
+    ok(S.estrategia.mensal > 0, "a poupança mensal foi ajustada", S.estrategia.mensal);
+  }
+
+  // Trocar o instrumento atualiza o resultado
+  escolher("estInstrumento", "Certificados de Aforro");
+  eq(S.estrategia.instrumento, "aforro", "o seletor de instrumento muda o estado");
+
+  // Executar cria rubrica + ativo + objetivo, integrados no orçamento
+  var nRec = S.recorrentes.length, nAt = S.ativos.length, nObj = S.objetivos.length;
+  clicar('[data-act="estExecutar"]');
+  ok(haDialogo(), "executar pede confirmação");
+  confirmarDialogo();
+  eq(S.recorrentes.length, nRec + 1, "cria uma rubrica no plano");
+  eq(S.ativos.length, nAt + 1, "cria um ativo");
+  eq(S.objetivos.length, nObj + 1, "cria um objetivo (há meta)");
+  var rec = S.recorrentes[S.recorrentes.length-1];
+  var at  = S.ativos[S.ativos.length-1];
+  eq(rec.tipo, "despesa", "a rubrica é uma despesa (poupança)");
+  eq((S.categorias.find(function(c){ return c.id === rec.categoriaId; }) || {}).grupo, "poupanca",
+     "na categoria de poupança");
+  eq(at.classe, "aforro", "o ativo é do instrumento escolhido");
+  ok(parseNum(at.contribuicao) > 0, "com reforço mensal", at.contribuicao);
+  eq(VIEW, "ativos", "leva ao balanço para ver o resultado");
+
+  // A contribuição do ativo não gera movimento (não há dupla contagem)
+  var fx = fluxoAtivo(at, MES);
+  eq(fx.liquido, rendimentosMensais(at) - encargosMensais(at) - servicoDivida(at, MES),
+     "o fluxo do ativo ignora a contribuição — sem dupla contagem com a rubrica");
+})();
+
 G("membros e categorias");
 (function(){
   irA("config");

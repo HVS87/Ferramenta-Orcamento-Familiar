@@ -355,6 +355,7 @@ label.field.temAjuda:hover{text-decoration-color:var(--accent)}
     <button role="tab" data-view="ativos" aria-selected="false">Ativos</button>
     <button role="tab" data-view="creditos" aria-selected="false">Créditos</button>
     <button role="tab" data-view="objetivos" aria-selected="false">Objetivos</button>
+    <button role="tab" data-view="estrategias" aria-selected="false">Estratégias</button>
     <button role="tab" data-view="config" aria-selected="false">Definições</button>
   </div>
 </nav>
@@ -546,7 +547,7 @@ const especieDe = (k) => ESPECIES[k] || ESPECIES.outro;
 /* ---------------------------------------------------------------
    Fiscalidade portuguesa
 
-   ANO DE REFERÊNCIA DOS VALORES: 2025.
+   ANO DE REFERÊNCIA DOS VALORES: 2026.
 
    As taxas abaixo são as do regime português, com a redação em vigor
    à data indicada. Não são a lei — são valores de partida editáveis.
@@ -561,7 +562,8 @@ const especieDe = (k) => ESPECIES[k] || ESPECIES.outro;
 
    Referências: CIRS art.º 71.º (taxas liberatórias) e 72.º (autónomas),
    CIMI art.º 112.º (IMI), EBF art.º 21.º (PPR), Código Contributivo
-   art.º 53.º (TSU), Lei n.º 56/2023 (arrendamento).
+   art.º 53.º (TSU), Lei n.º 56/2023 e n.º 9-A/2026 (arrendamento),
+   Ofício Circulado 40129/2026 (IMT).
    --------------------------------------------------------------- */
 
 /* Regimes de Segurança Social, por tipo de rendimento do trabalho. */
@@ -1321,6 +1323,7 @@ const AJUDAS_VISTA = {
   ativos:      ["Ativos", "Tudo o que tem valor, no mesmo sítio: contas, poupanças, PPR, ETFs, imóveis, veículos. As poupanças são ativos como os outros.", ""],
   creditos:    ["Créditos", "Empréstimos de taxa fixa ou indexada. A prestação decompõe-se em juros, amortização de capital e seguros.", ""],
   objetivos:   ["Objetivos", "Metas de poupança com prazo. Calcula o esforço mensal necessário e diz se cabe no saldo previsto.", ""],
+  estrategias: ["Estratégias", "Simuladores por objetivo — reforma, entrada de casa, automóvel, fundo de emergência, investir. Cada instrumento é projetado com o seu tratamento fiscal, e a estratégia pode ser executada para o orçamento.", ""],
   config:      ["Definições", "Membros do agregado, taxas fiscais, categorias e cópias de segurança dos dados.", ""],
 };
 
@@ -1476,14 +1479,14 @@ const AJUDAS_CAMPO = {
   apData:  ["Data do aporte", "É a data que permite calcular a TIR em vez do CAGR. Sem datas, não há retorno ponderado no tempo.", ""],
   apValor: ["Valor do aporte", "Quanto entrou nesse dia.", ""],
   /* Fiscalidade */
-  fxssTrabalhador:  ["TSU — conta de outrem", "Taxa contributiva do trabalhador. A entidade empregadora paga mais 23,75% sobre a mesma base, que não aparece no seu recibo.", "11% em 2025"],
-  fxssIndependente: ["TSU — independentes", "Taxa dos trabalhadores independentes no regime geral, incidente sobre 70% do rendimento relevante nas prestações de serviços.", "21,4% em 2025"],
+  fxssTrabalhador:  ["TSU — conta de outrem", "Taxa contributiva do trabalhador. A entidade empregadora paga mais 23,75% sobre a mesma base, que não aparece no seu recibo.", "11% em 2026"],
+  fxssIndependente: ["TSU — independentes", "Taxa dos trabalhadores independentes no regime geral, incidente sobre 70% do rendimento relevante nas prestações de serviços.", "21,4% em 2026"],
   fxirsEfetivo:     ["IRS — taxa efetiva", "A sua taxa média real, não o escalão marginal. Divida a retenção pelo bruto no recibo de vencimento, ou use a taxa média da nota de liquidação. Só é usada no modo manual.", ""],
   fxRegiao:         ["Região fiscal", "Onde reside para efeitos de IRS. As Regiões Autónomas dos Açores e da Madeira têm tabelas de retenção próprias, com taxas mais baixas — usar as do Continente sobrestimaria a retenção.", ""],
   fxEstadoCivil:    ["Situação familiar", "Determina qual das onze tabelas de retenção se aplica. «Casado, dois titulares» é quando ambos os cônjuges auferem rendimentos; «único titular», quando só um aufere.", ""],
   fxdependentes:    ["Dependentes", "Número de dependentes do agregado. Cada um dá direito a uma parcela adicional a abater em cada pagamento — o valor varia com a tabela.", ""],
-  fxsubsAlimCartao: ["Isenção em cartão-refeição", "Limite diário isento de IRS e Segurança Social quando o subsídio é pago em cartão. Acima disto, o excedente é tributado como remuneração.", "10,20 €/dia em 2025"],
-  fxsubsAlimIsento: ["Isenção em numerário", "Limite diário isento quando o subsídio vem no vencimento em dinheiro. É bastante mais baixo do que em cartão.", "6,00 €/dia em 2025"],
+  fxsubsAlimCartao: ["Isenção em cartão-refeição", "Limite diário isento de IRS e Segurança Social quando o subsídio é pago em cartão. Acima disto, o excedente é tributado como remuneração.", "10,46 €/dia em 2026"],
+  fxsubsAlimIsento: ["Isenção em numerário", "Limite diário isento quando o subsídio vem no vencimento em dinheiro. É bastante mais baixo do que em cartão.", "6,15 €/dia em 2026"],
   fxdiasUteis:      ["Dias de subsídio", "Quantos dias de subsídio de alimentação recebe por mês. Multiplica pelo limite diário para dar a parcela isenta.", ""],
   fxcapitais:       ["Taxa liberatória", "Imposto sobre juros, dividendos e mais-valias, retido na fonte. Reduz o retorno líquido dos ativos em vez de aparecer como despesa.", "28% — CIRS art.º 71.º"],
   fxrendas:         ["Rendas — categoria F", "Taxa base para arrendamento habitacional com contrato até 5 anos. Contratos mais longos têm taxas mais baixas, indicadas em cada imóvel.", "25% — Lei n.º 56/2023"],
@@ -1525,6 +1528,20 @@ const AJUDAS_CAMPO = {
   choqueTaxa:["Variação do indexante", "Desloca a Euribor a partir deste mês, para ver o efeito na prestação e nos juros por pagar. Os créditos de taxa fixa não reagem — é para isso que servem.", ""],
   simExtra:  ["Poupar mais por mês", "Quanto acrescentaria à poupança atual, para ver o efeito composto ao fim do horizonte.", ""],
   simAnos:   ["Horizonte", "Durante quantos anos manteria esse esforço adicional.", ""],
+
+  /* Estratégias de poupança e investimento */
+  estInstrumento:["Instrumento", "Onde o dinheiro é aplicado. Muda o retorno esperado e o tratamento fiscal — comparados na tabela abaixo.", ""],
+  estMensal: ["Poupança mensal", "Quanto tenciona pôr de lado todos os meses. É o comando com mais efeito a longo prazo.", ""],
+  estAnos:   ["Horizonte", "Durante quantos anos poupa até usar o dinheiro. O tempo é o principal aliado do juro composto.", ""],
+  estInicial:["Já tem poupado", "Capital de que já dispõe para este objetivo, e que começa desde já a render.", ""],
+  estCresc:  ["O reforço cresce", "Aumento anual da poupança mensal, para acompanhar subidas de rendimento.", ""],
+  estInfl:   ["Inflação estimada", "Usada para mostrar o valor futuro a preços de hoje.", ""],
+  estIdade:  ["Idade do titular", "Determina o limite da dedução do PPR no IRS: 400 € até aos 35, 350 € dos 35 aos 50, 300 € acima.", ""],
+  estPrecoCasa:["Preço da casa", "Valor de compra. Serve de base ao IMT, ao Imposto de Selo e à entrada.", ""],
+  estLtv:    ["Financiamento do banco", "Percentagem do preço que o banco empresta. O que falta é a entrada — o banco financia no máximo 90% na habitação própria.", ""],
+  estJovem:  ["Comprador jovem", "Isenção de IMT e Imposto de Selo na compra da primeira habitação própria, até 330 539 € no Continente, para quem tem até 35 anos.", ""],
+  estPrecoAuto:["Preço do automóvel", "Quanto custa o carro que quer comprar — a meta a juntar.", ""],
+  estMesesEmerg:["Meses a cobrir", "Quantos meses de despesa o fundo deve cobrir. A referência habitual é três a seis.", ""],
 };
 
 const AJUDAS_ACAO = {
@@ -1559,6 +1576,9 @@ const AJUDAS_ACAO = {
   recToggle:  ["Ativar ou desativar", "Uma rubrica desativada deixa de contar no plano, sem se perder o histórico.", ""],
   objContrib: ["Reforçar objetivo", "Acrescenta um valor ao que já tem poupado para esta meta.", ""],
   fluxoNovo:  ["Acrescentar", "Encargos de posse e rendas ficam associados ao ativo e entram no orçamento, na categoria que indicar.", ""],
+  estObjetivo:["Escolher objetivo", "Cada objetivo traz os instrumentos e o horizonte que costumam fazer-lhe sentido.", ""],
+  estUsarEsforco:["Usar o esforço necessário", "Ajusta a poupança mensal para o valor que atinge a meta no prazo definido.", ""],
+  estExecutar:["Executar no orçamento", "Cria a rubrica de poupança no plano, o ativo que cresce no balanço e — se houver meta — o objetivo com prazo.", ""],
   ir:         null,
 };
 
@@ -1634,6 +1654,9 @@ function estadoVazio(){
     ativos: [],        // tudo o que tem valor: contas, poupanças, PPR, ETFs, imóveis…
     fiscal: Object.assign({}, FISCAL_PADRAO),
     projecao: {anos:15, inflacao:2, correcaoPct:30, correcaoAno:3, aplicarCorrecao:false, choqueTaxa:0},
+    estrategia: {objetivo:"reforma", instrumento:"ppr", mensal:200, inicial:0, anos:25,
+      crescAnual:0, inflacao:2, idade:40, precoCasa:250000, ltv:90, jovemImt:false,
+      precoAuto:20000, mesesEmerg:6},
   };
 }
 
@@ -1733,6 +1756,7 @@ function normalizar(d){
   out.creditos    = Array.isArray(d.creditos) ? d.creditos : [];
   out.limites     = (d.limites && typeof d.limites === "object") ? d.limites : {};
   out.projecao    = Object.assign({}, base.projecao, (d.projecao && typeof d.projecao === "object") ? d.projecao : {});
+  out.estrategia  = Object.assign({}, base.estrategia, (d.estrategia && typeof d.estrategia === "object") ? d.estrategia : {});
   out.fiscal      = Object.assign({}, FISCAL_PADRAO, (d.fiscal && typeof d.fiscal === "object") ? d.fiscal : {});
   out.rendimentos = Array.isArray(d.rendimentos) ? d.rendimentos : [];
 
@@ -4214,6 +4238,374 @@ function viewObjetivos(){
     '<div style="height:16px"></div>'+cartoes;
 }
 
+/* ===============================================================
+   Estratégias de Poupança e Investimento
+
+   Simuladores por objetivo (reforma, entrada de casa, automóvel,
+   fundo de emergência, investir). Cada instrumento é projetado com
+   o seu tratamento fiscal português de 2026, e a estratégia pode
+   ser executada para o orçamento (rubrica + ativo + objetivo).
+
+   Fontes dos valores fiscais (confirmadas em várias):
+     · Certificados de Aforro Série F — base = Euribor 3M, máx. 2,5%,
+       + prémios de permanência do 2.º ano; juros a 28% (liberatória).
+     · Mais-valias mobiliárias (ações, ETF, obrigações) — 28%; se
+       detidas < 365 dias e rendimento no último escalão (≥ 86 634 €),
+       englobamento obrigatório (até 48%). CIRS art.º 72.º; PwC 2026.
+     · Criptoativos — isentos se detidos ≥ 365 dias; senão 28% (2023+).
+     · PPR — dedução à coleta de 20% até ao limite pela idade; 8% no
+       resgate nas condições legais. EBF art.º 21.º.
+     · IMT/IS na compra — Ofício Circulado 40129/2026 da AT; isenção
+       jovem ≤ 35 anos até 330 539 € (Continente).
+   =============================================================== */
+
+/* IMT 2026 — Continente, habitação própria e permanente.
+   imposto = valor × taxa − parcela a abater, exceto nos dois últimos
+   escalões, que aplicam uma taxa única sobre todo o valor. */
+const IMT_HPP_2026 = [
+  {ate:106346,   taxa:0,   abater:0,        unica:false},
+  {ate:145470,   taxa:2,   abater:2126.92,  unica:false},
+  {ate:198347,   taxa:5,   abater:6491.02,  unica:false},
+  {ate:330539,   taxa:7,   abater:10457.96, unica:false},
+  {ate:660982,   taxa:8,   abater:13763.35, unica:false},
+  {ate:1150853,  taxa:6,   abater:0,        unica:true},
+  {ate:Infinity, taxa:7.5, abater:0,        unica:true},
+];
+const IS_COMPRA_CASA   = 0.8;     // imposto de selo na aquisição (%)
+const ISENCAO_JOVEM_IMT = 330539; // isenção total IMT + IS, jovem ≤ 35 (Continente)
+const CUSTOS_ESCRITURA = 1200;    // registos + notário, estimativa
+
+/** IMT devido na compra de habitação própria e permanente (Continente). */
+function imtCompra(preco, jovem){
+  const v = Math.max(0, parseNum(preco));
+  if (jovem && v <= ISENCAO_JOVEM_IMT) return 0;
+  const e = IMT_HPP_2026.find(x => v <= x.ate) || IMT_HPP_2026[IMT_HPP_2026.length - 1];
+  return e.unica ? v * e.taxa / 100 : Math.max(0, v * e.taxa / 100 - e.abater);
+}
+/** Tudo o que é preciso juntar para comprar: entrada + IMT + selo + escritura. */
+function custosCompraCasa(preco, ltv, jovem){
+  const p = Math.max(0, parseNum(preco));
+  const isento = !!jovem && p <= ISENCAO_JOVEM_IMT;
+  const imt  = imtCompra(p, jovem);
+  const selo = isento ? 0 : p * IS_COMPRA_CASA / 100;
+  const financia = Math.max(0, Math.min(100, parseNum(ltv))) / 100;
+  const entrada = p * (1 - financia);
+  const custos = imt + selo + CUSTOS_ESCRITURA;
+  return {preco:p, entrada, imt, selo, escritura:CUSTOS_ESCRITURA, custos,
+          jovemIsento:isento, total: entrada + custos};
+}
+
+/* Como cada instrumento é tributado, para efeitos da simulação. */
+function modoFiscalEstrategia(k){
+  if (k === "ppr") return "ppr";
+  const c = classeDe(k);
+  if (c.grupo === "mercado") return k === "cripto" ? "cripto" : "mais_valias";
+  if (c.fiscal === "capitais") return "juro_anual";
+  return "isento";
+}
+/** Rótulo curto e explicação longa do regime fiscal de um instrumento. */
+function tratamentoFiscal(k){
+  const tCap = pct(parseNum(S.fiscal.capitais));
+  switch (modoFiscalEstrategia(k)){
+    case "ppr": return {
+      curto:"8% no resgate + dedução no IRS",
+      longo:"Não é tributado durante a acumulação. No resgate dentro das condições legais, "+
+        pct(parseNum(S.fiscal.pprSaida))+" sobre o rendimento. As entregas dão dedução à coleta de "+
+        pct(parseNum(S.fiscal.pprBeneficio))+", até "+eur(limitePPR(parseNum(S.estrategia.idade)))+
+        "/ano conforme a idade (EBF art.º 21.º)."};
+    case "mais_valias": return {
+      curto:"Mais-valias a "+tCap+" no resgate",
+      longo:"As mais-valias (categoria G) são tributadas a "+tCap+" à saída, sobre o ganho. Se detiver "+
+        "menos de 365 dias e tiver rendimento coletável no último escalão (≥ 86 634 €), o englobamento "+
+        "é obrigatório e a taxa efetiva pode subir até 48%."};
+    case "cripto": return {
+      curto:"Isento ≥ 1 ano; "+tCap+" antes",
+      longo:"Criptoativos detidos 365 dias ou mais ficam isentos de mais-valias (declaram-se no anexo G1). "+
+        "Vendidos antes de um ano, são tributados a "+tCap+". Regra em vigor desde 2023."};
+    case "juro_anual": return {
+      curto:"Juros a "+tCap+" (retidos na fonte)",
+      longo:"Os juros são tributados a "+tCap+" (taxa liberatória), retidos quando creditados. Nos "+
+        "Certificados de Aforro Série F a taxa base segue a média da Euribor a 3 meses, com o máximo de "+
+        "2,5%, mais prémios de permanência a partir do 2.º ano."};
+    default: return {curto:"Sem imposto relevante", longo:"Sem tributação relevante nesta simulação."};
+  }
+}
+
+/* Objetivos disponíveis e os instrumentos que fazem sentido para cada um. */
+const OBJETIVOS_ESTRATEGIA = {
+  reforma: {
+    lbl:"Reforma", icone:"🏖️", cor:"#7d8aa8", horizonte:25,
+    desc:"Acumular capital para complementar a pensão. Horizonte longo — o tempo e o juro composto fazem o trabalho.",
+    instrumentos:["ppr","etf","acoes","obrigacoes","aforro"],
+  },
+  entrada: {
+    lbl:"Entrada para casa", icone:"🏠", cor:"#2f5fd0", horizonte:6, casa:true,
+    desc:"Juntar a entrada e os custos (IMT, Imposto de Selo, escritura). O banco financia até 90% do menor entre preço e avaliação.",
+    instrumentos:["aforro","tesouro","deposito","obrigacoes","etf"],
+  },
+  automovel: {
+    lbl:"Comprar automóvel", icone:"🚗", cor:"#c0392b", horizonte:4, auto:true,
+    desc:"Meta de curto a médio prazo. Capital garantido evita apanhar uma queda de mercado mesmo antes de comprar.",
+    instrumentos:["aforro","deposito","tesouro","obrigacoes"],
+  },
+  emergencia: {
+    lbl:"Fundo de emergência", icone:"🛟", cor:"#0f7a4d", horizonte:3, emergencia:true,
+    desc:"Três a seis meses de despesas, sempre disponíveis. A prioridade é a liquidez, não o retorno.",
+    instrumentos:["deposito","poupanca","aforro"],
+  },
+  investir: {
+    lbl:"Fazer crescer o capital", icone:"📈", cor:"#8a6fe0", horizonte:15,
+    desc:"Sem meta fixa — investir com regularidade e deixar compor. Compare instrumentos e o peso do imposto de cada um.",
+    instrumentos:["etf","acoes","fundos","cripto","ppr","obrigacoes","aforro"],
+  },
+};
+
+/**
+ * Simula uma estratégia mês a mês, com o tratamento fiscal do instrumento.
+ * Instrumentos de juro (depósitos, poupança, aforro, obrigações) capitalizam
+ * ao retorno líquido — o imposto é retido a cada crédito de juros. Os de
+ * mercado e o PPR crescem ao bruto e só pagam imposto no resgate.
+ */
+function simularEstrategia(cfg){
+  const anos = Math.max(0, Math.min(60, Math.round(parseNum(cfg.anos) || 0)));
+  const meses = anos * 12;
+  const rAnual = parseNum(cfg.retornoBruto) / 100;
+  const infl = parseNum(cfg.inflacao) / 100;
+  const modo = cfg.modoFiscal;
+  const tCap = parseNum(S.fiscal.capitais) / 100;
+  const tPPR = parseNum(S.fiscal.pprSaida) / 100;
+
+  const base = 1 + rAnual;
+  const rMesBruto = base > 0 ? Math.pow(base, 1/12) - 1 : -1;
+  const baseLiq = 1 + rAnual * (1 - tCap);
+  const rMesLiq = baseLiq > 0 ? Math.pow(baseLiq, 1/12) - 1 : -1;
+  const rMes = (modo === "juro_anual") ? rMesLiq : rMesBruto;
+
+  const inicial = Math.max(0, parseNum(cfg.inicial));
+  let saldo = inicial, aportado = inicial;
+  let mensal = Math.max(0, parseNum(cfg.mensal));
+  const cresc = parseNum(cfg.crescAnual) / 100;
+  const limitePprAno = limitePPR(cfg.idade);
+  let beneficioPPR = 0;
+
+  const serie = [{ano:0, valor:saldo, aportado:0, real:saldo}];
+  for (let m = 1; m <= meses; m++){
+    saldo = saldo * (1 + rMes) + mensal;
+    aportado += mensal;
+    if (m % 12 === 0){
+      if (modo === "ppr"){
+        beneficioPPR += Math.min(mensal * 12 * parseNum(S.fiscal.pprBeneficio) / 100, limitePprAno);
+      }
+      mensal *= (1 + cresc);
+      const ano = m / 12;
+      serie.push({ano, valor:saldo, aportado: aportado - inicial, real: saldo / Math.pow(1 + infl, ano)});
+    }
+  }
+
+  const valorBruto = saldo;
+  const ganho = Math.max(0, valorBruto - aportado);
+  let imposto = 0;
+  if (modo === "mais_valias") imposto = ganho * tCap;
+  else if (modo === "cripto")  imposto = anos >= 1 ? 0 : ganho * tCap;
+  else if (modo === "ppr")     imposto = ganho * tPPR;
+  const valorLiquido = valorBruto - imposto;
+  return {
+    anos, aportado, valorBruto, ganho, imposto, valorLiquido, beneficioPPR, modo, serie,
+    real: valorLiquido / Math.pow(1 + infl, anos || 0),
+    rendimento: valorLiquido - aportado,
+  };
+}
+
+/* Três cenários de retorno, para a banda do gráfico (mesmos aportes). */
+function estrategiaSeries(cfg){
+  const mk = (aj) => simularEstrategia(Object.assign({}, cfg, {retornoBruto: parseNum(cfg.retornoBruto) + aj})).serie;
+  return {base: mk(CENARIOS.base.aj), otimista: mk(CENARIOS.otimista.aj), pessimista: mk(CENARIOS.pessimista.aj)};
+}
+
+/* Poupança mensal necessária para atingir uma meta líquida, por bisseção
+   (o valor final é monótono crescente na entrega mensal). */
+function mensalParaMeta(cfg, meta){
+  const alvo = Math.max(0, parseNum(meta));
+  if (alvo <= 0) return 0;
+  const val = (mensal) => simularEstrategia(Object.assign({}, cfg, {mensal})).valorLiquido;
+  if (val(0) >= alvo) return 0;
+  let lo = 0, hi = Math.max(50, alvo / 12);
+  for (let i = 0; i < 50 && val(hi) < alvo; i++) hi *= 2;
+  for (let i = 0; i < 60; i++){ const mid = (lo + hi) / 2; if (val(mid) < alvo) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+/* Renda mensal que um capital sustenta pela regra dos 4% ao ano. */
+const rendaSustentavel = (capital) => Math.max(0, parseNum(capital)) * 0.04 / 12;
+
+/* Meta (€) de cada objetivo, e a decomposição que a explica. */
+function metaObjetivo(e){
+  const o = OBJETIVOS_ESTRATEGIA[e.objetivo] || {};
+  if (o.casa){ const c = custosCompraCasa(e.precoCasa, e.ltv, e.jovemImt); return {meta:c.total, casa:c}; }
+  if (o.auto) return {meta: Math.max(0, parseNum(e.precoAuto))};
+  if (o.emergencia){ const desp = planoMes(MES).desp; return {meta: Math.max(0, parseNum(e.mesesEmerg)) * desp, despMensal:desp}; }
+  return {meta: 0};
+}
+
+/* Configuração de simulação a partir do estado, com instrumento opcional. */
+function cfgEstrategia(e, mensal, instrumento){
+  const o = OBJETIVOS_ESTRATEGIA[e.objetivo] || OBJETIVOS_ESTRATEGIA.reforma;
+  let inst = instrumento || e.instrumento;
+  if (o.instrumentos.indexOf(inst) < 0) inst = o.instrumentos[0];
+  return {
+    inicial: parseNum(e.inicial),
+    mensal: mensal != null ? mensal : parseNum(e.mensal),
+    crescAnual: parseNum(e.crescAnual),
+    anos: parseNum(e.anos),
+    retornoBruto: classeDe(inst).ret,
+    inflacao: parseNum(e.inflacao),
+    modoFiscal: modoFiscalEstrategia(inst),
+    idade: parseNum(e.idade),
+    instrumento: inst,
+  };
+}
+
+function viewEstrategias(){
+  const e = S.estrategia;
+  const o = OBJETIVOS_ESTRATEGIA[e.objetivo] || OBJETIVOS_ESTRATEGIA.reforma;
+  const inst = o.instrumentos.indexOf(e.instrumento) >= 0 ? e.instrumento : o.instrumentos[0];
+
+  const chips = '<div style="margin:2px 0 12px">'+Object.entries(OBJETIVOS_ESTRATEGIA).map(([k,ob]) =>
+    '<button class="btn '+(k === e.objetivo ? "primary" : "ghost")+' sm" data-act="estObjetivo" data-obj="'+k+'" '+
+    'style="margin:0 6px 6px 0">'+ob.icone+' '+esc(ob.lbl)+'</button>').join("")+'</div>';
+
+  const selInstr = '<div style="flex:1 1 260px"><label class="field" for="estInstrumento">Instrumento</label>'+
+    '<select id="estInstrumento">'+o.instrumentos.map(k =>
+      '<option value="'+k+'"'+(k === inst ? " selected" : "")+'>'+esc(classeDe(k).lbl)+' · '+esc(pct(classeDe(k).ret))+'/ano</option>').join("")+
+    '</select></div>';
+
+  let alvoControlos = "";
+  if (o.casa){
+    alvoControlos =
+      slider("estPrecoCasa","Preço da casa", parseNum(e.precoCasa), 50000, 800000, 5000, " €")+
+      slider("estLtv","Financiamento do banco", parseNum(e.ltv), 50, 100, 5, "%")+
+      '<label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;margin:6px 0 2px">'+
+        '<input type="checkbox" id="estJovem"'+(e.jovemImt ? " checked" : "")+'> Comprador jovem até 35 anos (isenção de IMT e Imposto de Selo)</label>';
+  } else if (o.auto){
+    alvoControlos = slider("estPrecoAuto","Preço do automóvel", parseNum(e.precoAuto), 3000, 80000, 1000, " €");
+  } else if (o.emergencia){
+    alvoControlos = slider("estMesesEmerg","Meses de despesa a cobrir", parseNum(e.mesesEmerg), 1, 12, 1, " meses");
+  }
+  const controloIdade = (e.objetivo === "reforma" || inst === "ppr")
+    ? slider("estIdade","Idade do titular (limite do PPR)", parseNum(e.idade), 18, 70, 1, " anos") : "";
+
+  const controlos =
+    '<div class="row" style="margin-bottom:4px">'+selInstr+'</div>'+
+    '<div class="grid g2" style="gap:2px 24px">'+
+      slider("estMensal","Poupança mensal", parseNum(e.mensal), 0, 2000, 10, " €")+
+      slider("estAnos","Horizonte", parseNum(e.anos), 1, 40, 1, " anos")+
+      slider("estInicial","Já tem poupado", parseNum(e.inicial), 0, 100000, 500, " €")+
+      slider("estCresc","O reforço cresce", parseNum(e.crescAnual), 0, 10, 0.5, "%/ano")+
+      slider("estInfl","Inflação estimada", parseNum(e.inflacao), 0, 8, 0.25, "%")+
+      controloIdade+
+    '</div>'+
+    (alvoControlos ? '<div class="grid g2" style="gap:2px 24px;margin-top:6px">'+alvoControlos+'</div>' : "");
+
+  return '<div class="card"><div class="card-head"><div class="t"><h2>Estratégias de poupança e investimento</h2>'+
+    '<div class="sub">'+esc(o.desc)+'</div></div></div>'+
+    chips+controlos+
+    '<div id="estOut">'+estrategiaOut()+'</div></div>';
+}
+
+function estrategiaOut(){
+  const e = S.estrategia;
+  const o = OBJETIVOS_ESTRATEGIA[e.objetivo] || OBJETIVOS_ESTRATEGIA.reforma;
+  const cfg = cfgEstrategia(e);
+  const sim = simularEstrategia(cfg);
+  const anos = sim.anos;
+  const infl = parseNum(e.inflacao);
+  const mensal = parseNum(e.mensal);
+  const mv = metaObjetivo(e);
+  const temMeta = mv.meta > 0;
+  const mensalNec = temMeta ? mensalParaMeta(cfg, mv.meta) : 0;
+  const atinge = temMeta && sim.valorLiquido >= mv.meta - 0.5;
+
+  let kpis = "";
+  if (e.objetivo === "reforma"){
+    kpis =
+      kpi("Capital na reforma", eur(sim.valorLiquido), "Líquido de imposto, daqui a "+anos+" anos", "accent")+
+      kpi("Renda mensal sustentável", eur(rendaSustentavel(sim.valorLiquido)), "Regra dos 4% ao ano")+
+      kpi("A preços de hoje", eur(sim.real), "Inflação de "+pct(infl))+
+      (cfg.modoFiscal === "ppr"
+        ? kpi("Poupança no IRS", eur(sim.beneficioPPR), "Dedução à coleta acumulada", "good")
+        : kpi("Rendimento gerado", eur(sim.rendimento),
+              sim.aportado > 0 ? pct(sim.rendimento / sim.aportado * 100)+" sobre o aportado" : "",
+              sim.rendimento >= 0 ? "good" : "bad"));
+  } else if (temMeta){
+    let detalhe = "";
+    if (o.casa)            detalhe = "Entrada "+eur(mv.casa.entrada)+" + custos "+eur(mv.casa.custos);
+    else if (o.emergencia) detalhe = eur(mv.despMensal)+"/mês × "+Math.round(parseNum(e.mesesEmerg))+" meses";
+    else                   detalhe = "Preço a juntar";
+    kpis =
+      kpi("Objetivo", eur(mv.meta), detalhe, "accent")+
+      kpi("Esforço necessário", eur(mensalNec)+"/mês", "Para chegar em "+anos+" anos com "+esc(classeDe(cfg.instrumento).lbl))+
+      kpi("Com "+eur(mensal)+"/mês", eur(sim.valorLiquido),
+          atinge ? "Atinge a meta 🎉" : "Fica a "+eur(Math.max(0, mv.meta - sim.valorLiquido)),
+          atinge ? "good" : "warnb")+
+      kpi("A preços de hoje", eur(sim.real), "Inflação de "+pct(infl));
+  } else {
+    kpis =
+      kpi("Valor final líquido", eur(sim.valorLiquido), "Daqui a "+anos+" anos, após imposto", "accent")+
+      kpi("Rendimento gerado", eur(sim.rendimento),
+          sim.aportado > 0 ? pct(sim.rendimento / sim.aportado * 100)+" sobre o aportado" : "",
+          sim.rendimento >= 0 ? "good" : "bad")+
+      kpi("Imposto no resgate", eur(sim.imposto), tratamentoFiscal(cfg.instrumento).curto)+
+      kpi("A preços de hoje", eur(sim.real), "Inflação de "+pct(infl));
+  }
+
+  const chart = '<div class="tblwrap">'+areaProjecao(estrategiaSeries(cfg))+'</div>';
+
+  let blocoCasa = "";
+  if (o.casa){
+    const c = mv.casa;
+    blocoCasa = '<div class="tblwrap" style="margin-top:14px"><table><thead><tr><th>O que é preciso juntar para comprar</th><th class="r">Valor</th></tr></thead><tbody>'+
+      '<tr><td>Entrada ('+pct(100 - parseNum(e.ltv))+' do preço)</td><td class="r num">'+eur(c.entrada)+'</td></tr>'+
+      '<tr><td>IMT'+(c.jovemIsento ? ' <span class="tag">isento (jovem)</span>' : '')+'</td><td class="r num">'+eur(c.imt)+'</td></tr>'+
+      '<tr><td>Imposto de Selo (0,8%)'+(c.jovemIsento ? ' <span class="tag">isento</span>' : '')+'</td><td class="r num">'+eur(c.selo)+'</td></tr>'+
+      '<tr><td>Registos e escritura (estimativa)</td><td class="r num">'+eur(c.escritura)+'</td></tr>'+
+      '<tr><td><strong>Total a juntar</strong></td><td class="r num"><strong>'+eur(c.total)+'</strong></td></tr>'+
+      '</tbody></table></div>';
+  }
+
+  const linhas = o.instrumentos.map(k => {
+    const simK = simularEstrategia(cfgEstrategia(e, null, k));
+    const sel = k === cfg.instrumento;
+    return '<tr'+(sel ? ' style="background:rgba(125,138,168,.12)"' : '')+'>'+
+      '<td><span class="tag"><span class="dot" style="background:'+esc(classeDe(k).cor)+'"></span>'+esc(classeDe(k).lbl)+(sel ? ' ◄' : '')+'</span></td>'+
+      '<td class="r num">'+esc(pct(classeDe(k).ret))+'</td>'+
+      '<td>'+esc(tratamentoFiscal(k).curto)+'</td>'+
+      '<td class="r">'+esc(classeDe(k).risco)+'</td>'+
+      '<td class="r num"><strong>'+eur(simK.valorLiquido)+'</strong></td></tr>';
+  }).join("");
+  const comparacao = '<div class="tblwrap" style="margin-top:14px"><table><thead><tr><th>Instrumento</th>'+
+    '<th class="r">Retorno</th><th>Imposto</th><th class="r">Risco</th><th class="r">Valor final líquido</th></tr></thead>'+
+    '<tbody>'+linhas+'</tbody></table></div>'+
+    '<div class="note" style="margin-top:8px">Mesma poupança mensal ('+eur(mensal)+') e horizonte ('+anos+' anos), com o valor final líquido do imposto de cada regime. '+
+    'Retornos são estimativas de longo prazo, não garantias.</div>';
+
+  const tf = tratamentoFiscal(cfg.instrumento);
+  const notaFiscal = '<div class="note" style="margin-top:12px"><strong>'+esc(classeDe(cfg.instrumento).lbl)+' — tratamento fiscal:</strong> '+esc(tf.longo)+'</div>';
+
+  const btnEsforco = (temMeta && mensalNec > 0)
+    ? '<button class="btn ghost" data-act="estUsarEsforco">Usar o esforço necessário ('+eur(mensalNec)+'/mês)</button> '
+    : "";
+  const executar = '<div class="actions" style="margin-top:16px">'+btnEsforco+
+    '<button class="btn primary" data-act="estExecutar">Executar esta estratégia no orçamento</button></div>'+
+    '<div class="note" style="margin-top:8px">Executar cria uma <strong>rubrica de poupança</strong> no plano mensal, um <strong>ativo</strong> que cresce no balanço'+
+    (temMeta ? ' e um <strong>objetivo</strong> com prazo' : '')+' — tudo ligado ao resto do orçamento.</div>';
+
+  const aviso = '<div class="note" style="margin-top:12px"><strong>Aviso:</strong> é uma ferramenta de cálculo, não aconselhamento financeiro. '+
+    'As projeções são aritmética sobre os pressupostos que indica; retornos passados não garantem retornos futuros. As decisões de investimento são suas.</div>';
+
+  return '<div style="height:14px"></div><div class="grid g4" style="margin-bottom:4px">'+kpis+'</div>'+
+    chart+blocoCasa+comparacao+notaFiscal+executar+aviso;
+}
+
 /* ------------------------------- Investimentos ------------------------------- */
 
 /** Comando de deslizador com leitura ao vivo. */
@@ -5635,7 +6027,8 @@ function cartaoFiscalidade(){
    --------------------------------------------------------------- */
 const VISTAS = {
   painel: viewPainel, rendimentos: viewRendimentos, despesas: viewDespesas,
-  ativos: viewAtivos, creditos: viewCreditos, objetivos: viewObjetivos, config: viewConfig,
+  ativos: viewAtivos, creditos: viewCreditos, objetivos: viewObjetivos,
+  estrategias: viewEstrategias, config: viewConfig,
 };
 
 /* Os separadores antigos passaram a secções: manter as ligações internas a funcionar. */
@@ -6412,6 +6805,61 @@ const ACOES = {
     });
   },
 
+  /* --- estratégias de poupança e investimento --- */
+  estObjetivo(el){
+    const k = el.dataset.obj;
+    if (!OBJETIVOS_ESTRATEGIA[k]) return;
+    alterar(() => {
+      const o = OBJETIVOS_ESTRATEGIA[k];
+      S.estrategia.objetivo = k;
+      if (o.instrumentos.indexOf(S.estrategia.instrumento) < 0) S.estrategia.instrumento = o.instrumentos[0];
+      if (o.horizonte) S.estrategia.anos = o.horizonte;
+    });
+  },
+  estUsarEsforco(){
+    const mv = metaObjetivo(S.estrategia);
+    if (mv.meta <= 0) return;
+    const m = mensalParaMeta(cfgEstrategia(S.estrategia), mv.meta);
+    alterar(() => { S.estrategia.mensal = Math.ceil(m / 5) * 5; });
+    toast("Poupança mensal ajustada para "+eur(S.estrategia.mensal)+".");
+  },
+  estExecutar(){
+    const e = S.estrategia;
+    const o = OBJETIVOS_ESTRATEGIA[e.objetivo] || OBJETIVOS_ESTRATEGIA.reforma;
+    const cfg = cfgEstrategia(e);
+    const inst = cfg.instrumento;
+    const mensal = Math.max(0, parseNum(e.mensal));
+    const inicial = Math.max(0, parseNum(e.inicial));
+    const anos = Math.max(1, Math.round(parseNum(e.anos)));
+    const mv = metaObjetivo(e);
+    if (mensal <= 0 && inicial <= 0){ toast("Defina uma poupança mensal ou um valor inicial."); return; }
+
+    const nome = o.lbl + " — " + classeDe(inst).lbl;
+    const nomeCategoria = e.objetivo === "emergencia" ? "Fundo de emergência" : "Investimentos";
+    const resumo = "Vai criar uma rubrica de poupança de "+eur(mensal)+"/mês no plano, "+
+      "um ativo «"+classeDe(inst).lbl+"»"+(inicial > 0 ? " com "+eur(inicial)+" inicial" : "")+" e "+eur(mensal)+"/mês de reforço"+
+      (mv.meta > 0 ? ", e um objetivo de "+eur(mv.meta)+" para "+mesLabel(mesShift(MES, anos * 12)) : "")+".";
+
+    confirmar("Executar estratégia", resumo, () => {
+      alterar(() => {
+        S.recorrentes.push({id:uid("rec"), tipo:"despesa", nome,
+          categoriaId: catPorNome(nomeCategoria), membroId:"", valor: mensal,
+          frequencia:"mensal", inicio: MES+"-01", fim:"", ativo:true});
+        S.ativos.push({id:uid("pt"), nome, classe: inst,
+          aquisicao: inicial, dataAquisicao: MES+"-01", valorizacao:"",
+          atual: inicial, quantidade:0, cotacao:0,
+          contribuicao: mensal, crescContrib: Math.max(0, parseNum(e.crescAnual)), reinvestimento:100,
+          vpt:0, iuc:0, aportes:[], encargos:[], rendimentos:[]});
+        if (mv.meta > 0){
+          S.objetivos.push({id:uid("ob"), nome, alvo: mv.meta, atual: inicial,
+            prazo: mesShift(MES, anos * 12)+"-01", cor: o.cor});
+        }
+      });
+      toast("Estratégia executada e integrada no orçamento.");
+      irPara("ativos");
+    }, "Executar");
+  },
+
   /* --- créditos --- */
   crSalvar(){
     const nome = $("#crNome").value.trim();
@@ -6675,6 +7123,16 @@ const SLIDERS = {
   simA_taxa:    sliderAtivo("taxa"),
   simA_reinv:   sliderAtivo("reinv"),
   simA_anos:    sliderAtivo("anos"),
+  estMensal:    {get:() => parseNum(S.estrategia.mensal),     set:(v) => S.estrategia.mensal = v,     alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estAnos:      {get:() => parseNum(S.estrategia.anos),       set:(v) => S.estrategia.anos = v,       alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estInicial:   {get:() => parseNum(S.estrategia.inicial),    set:(v) => S.estrategia.inicial = v,    alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estCresc:     {get:() => parseNum(S.estrategia.crescAnual), set:(v) => S.estrategia.crescAnual = v, alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estInfl:      {get:() => parseNum(S.estrategia.inflacao),   set:(v) => S.estrategia.inflacao = v,   alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estIdade:     {get:() => parseNum(S.estrategia.idade),      set:(v) => S.estrategia.idade = v,      alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estLtv:       {get:() => parseNum(S.estrategia.ltv),        set:(v) => S.estrategia.ltv = v,        alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estPrecoCasa: {get:() => parseNum(S.estrategia.precoCasa),  set:(v) => S.estrategia.precoCasa = v,  alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estPrecoAuto: {get:() => parseNum(S.estrategia.precoAuto),  set:(v) => S.estrategia.precoAuto = v,  alvo:"#estOut", out: estrategiaOut, persiste:true},
+  estMesesEmerg:{get:() => parseNum(S.estrategia.mesesEmerg), set:(v) => S.estrategia.mesesEmerg = v, alvo:"#estOut", out: estrategiaOut, persiste:true},
 };
 let guardarT;
 function guardarAdiado(){
@@ -6927,6 +7385,20 @@ document.addEventListener("change", (e) => {
   else if (t.id === "ptTipo"){
     const v = $("#ptValorizacao");
     if (v) v.placeholder = String(classeDe(t.value).ret).replace(".",",") + " (classe)";
+  }
+  /* Estratégias: instrumento e opção «jovem» mudam só o resultado. Mudar o
+     instrumento para/de PPR faz aparecer o controlo de idade, logo repinta. */
+  else if (t.id === "estInstrumento"){
+    const antes = S.estrategia.instrumento;
+    S.estrategia.instrumento = t.value;
+    guardarAdiado();
+    if (antes === "ppr" || t.value === "ppr"){ render(); return; }
+    const alvo = $("#estOut"); if (alvo) alvo.innerHTML = emPasse(estrategiaOut);
+  }
+  else if (t.id === "estJovem"){
+    S.estrategia.jovemImt = t.checked;
+    guardarAdiado();
+    const alvo = $("#estOut"); if (alvo) alvo.innerHTML = emPasse(estrategiaOut);
   }
   /* A espécie muda a incidência sugerida e, nas prestações sociais, faz
      aparecer uma calculadora. Como isso altera a forma do formulário, é

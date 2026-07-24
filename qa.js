@@ -1974,6 +1974,151 @@ G("formatação");
 })();
 
 /* ============================================================
+   9. Estratégias de poupança e investimento
+   ============================================================ */
+G("compra de casa — IMT e custos (2026)");
+(function(){
+  reporEstado();
+  // IMT habitação própria e permanente, Continente (Ofício Circulado 40129/2026)
+  eq(imtCompra(100000, false), 0, "até 106 346 € é isento");
+  eq(imtCompra(200000, false), 200000*0.07 - 10457.96, "escalão dos 7% com parcela a abater");
+  eq(imtCompra(150000, false), 150000*0.05 - 6491.02, "escalão dos 5%");
+  eq(imtCompra(700000, false), 700000*0.06, "acima de 660 982 € é taxa única de 6%");
+  eq(imtCompra(1200000, false), 1200000*0.075, "acima de 1 150 853 € é taxa única de 7,5%");
+  eq(imtCompra(300000, true), 0, "jovem até 35 anos, isento até 330 539 €");
+  ok(imtCompra(400000, true) > 0, "jovem paga acima do limite de isenção");
+
+  var c = custosCompraCasa(250000, 90, false);
+  eq(c.entrada, 25000, "entrada de 10% com financiamento a 90%");
+  eq(c.selo, 250000*0.008, "imposto de selo de 0,8%");
+  eq(c.imt, 250000*0.07 - 10457.96, "IMT do preço");
+  eq(c.total, c.entrada + c.imt + c.selo + c.escritura, "total = entrada + IMT + selo + escritura");
+  var cj = custosCompraCasa(300000, 90, true);
+  eq(cj.imt, 0, "jovem: IMT isento");
+  eq(cj.selo, 0, "jovem: selo isento");
+  eq(cj.entrada, 30000, "mas a entrada mantém-se");
+  var c80 = custosCompraCasa(200000, 80, false);
+  eq(c80.entrada, 40000, "financiamento a 80% exige 20% de entrada");
+})();
+
+G("regime fiscal dos instrumentos");
+(function(){
+  reporEstado();
+  eq(modoFiscalEstrategia("ppr"), "ppr", "PPR tem regime próprio");
+  eq(modoFiscalEstrategia("etf"), "mais_valias", "ETF: mais-valias");
+  eq(modoFiscalEstrategia("acoes"), "mais_valias", "ações: mais-valias");
+  eq(modoFiscalEstrategia("cripto"), "cripto", "cripto tem a regra dos 365 dias");
+  eq(modoFiscalEstrategia("aforro"), "juro_anual", "aforro: juros anuais");
+  eq(modoFiscalEstrategia("deposito"), "juro_anual", "depósito: juros anuais");
+  eq(modoFiscalEstrategia("obrigacoes"), "juro_anual", "obrigações: juros anuais");
+  ok(tratamentoFiscal("cripto").curto.indexOf("1 ano") >= 0, "a nota da cripto fala de 1 ano");
+  ok(tratamentoFiscal("ppr").curto.indexOf("8%") >= 0, "a nota do PPR fala dos 8%");
+})();
+
+G("simulador de estratégia");
+(function(){
+  reporEstado();
+  var e0 = estadoVazio().estrategia;
+  function cfg(over, inst){ return cfgEstrategia(Object.assign({}, e0, over), null, inst); }
+
+  // Juro anual (aforro): capitaliza ao líquido, sem imposto no resgate.
+  var A = simularEstrategia(cfg({mensal:200, inicial:0, anos:10, inflacao:0}, "aforro"));
+  eq(A.modo, "juro_anual", "aforro é juro anual");
+  eq(A.aportado, 24000, "10 anos × 200 €/mês");
+  eq(A.imposto, 0, "sem imposto de resgate (já retido nos juros)");
+  ok(A.valorLiquido > A.aportado, "rende acima do aportado", A.valorLiquido);
+
+  // Mais-valias (ETF): cresce ao bruto, 28% sobre o ganho no fim.
+  var E = simularEstrategia(cfg({mensal:200, inicial:0, anos:10, inflacao:0}, "etf"));
+  eq(E.modo, "mais_valias", "ETF é mais-valias");
+  eq(E.aportado, 24000, "mesmo aportado");
+  eq(E.imposto, E.ganho * parseNum(S.fiscal.capitais)/100, "imposto = 28% do ganho", 0.01);
+  eq(E.valorLiquido, E.valorBruto - E.imposto, "líquido = bruto − imposto", 0.01);
+  ok(E.valorBruto > A.valorLiquido, "ao bruto, o ETF acumula mais do que o aforro", E.valorBruto);
+
+  // Cripto: isenta a partir de 1 ano (só o objetivo «investir» a admite).
+  var C = simularEstrategia(cfg({objetivo:"investir", mensal:100, inicial:0, anos:5, inflacao:0}, "cripto"));
+  eq(C.modo, "cripto", "cripto entra no regime próprio");
+  ok(C.ganho > 0, "houve ganho", C.ganho);
+  eq(C.imposto, 0, "detida ≥ 1 ano, isenta");
+
+  // PPR: sem imposto na acumulação; 8% no resgate; dedução anual limitada.
+  var P = simularEstrategia(cfg({mensal:200, inicial:0, anos:3, idade:40}, "ppr"));
+  eq(P.modo, "ppr", "PPR");
+  eq(P.imposto, P.ganho * parseNum(S.fiscal.pprSaida)/100, "8% sobre o ganho", 0.01);
+  eq(P.beneficioPPR, Math.min(200*12*0.2, limitePPR(40)) * 3, "dedução limitada pela idade, 3 anos", 0.01);
+  var Pjovem = simularEstrategia(cfg({mensal:200, inicial:0, anos:1, idade:30}, "ppr"));
+  eq(Pjovem.beneficioPPR, Math.min(200*12*0.2, limitePPR(30)), "abaixo dos 35, limite mais alto", 0.01);
+
+  // Monotonia: mais entrega mensal, mais capital final.
+  var menos = simularEstrategia(cfg({mensal:100, anos:10}, "etf")).valorLiquido;
+  var mais  = simularEstrategia(cfg({mensal:300, anos:10}, "etf")).valorLiquido;
+  ok(mais > menos, "mais poupança dá mais capital");
+
+  // Inflação corrói o valor real.
+  var comInfl = simularEstrategia(cfg({mensal:200, anos:20, inflacao:3}, "etf"));
+  ok(comInfl.real < comInfl.valorLiquido, "a preços de hoje vale menos que o nominal");
+
+  // Capital inicial conta.
+  var semIni = simularEstrategia(cfg({mensal:0, inicial:0, anos:5}, "aforro")).valorLiquido;
+  var comIni = simularEstrategia(cfg({mensal:0, inicial:10000, anos:5}, "aforro")).valorLiquido;
+  eq(semIni, 0, "sem entradas nem inicial, fica a zero");
+  ok(comIni > 10000, "só o inicial já rende", comIni);
+
+  // Casos-limite
+  finito(simularEstrategia(cfg({mensal:-50, anos:5}, "etf")).valorLiquido, "mensal negativo não rebenta");
+  finito(simularEstrategia(cfg({anos:1e6}, "etf")).valorLiquido, "horizonte absurdo é limitado, não rebenta");
+})();
+
+G("cenários e esforço para a meta");
+(function(){
+  reporEstado();
+  var e0 = estadoVazio().estrategia;
+  var cfg = cfgEstrategia(Object.assign({}, e0, {mensal:200, anos:15, inflacao:0}), null, "etf");
+
+  var s = estrategiaSeries(cfg);
+  eq(s.base[0].ano, 0, "a série começa em hoje");
+  eq(s.base[s.base.length-1].ano, 15, "e termina no horizonte");
+  ok(s.otimista[s.otimista.length-1].valor > s.base[s.base.length-1].valor, "otimista acima da base");
+  ok(s.pessimista[s.pessimista.length-1].valor < s.base[s.base.length-1].valor, "pessimista abaixo da base");
+
+  // Esforço mensal para uma meta: ao aplicá-lo, chega-se à meta.
+  var cfgA = cfgEstrategia(Object.assign({}, e0, {anos:5, inflacao:0}), null, "aforro");
+  var m = mensalParaMeta(cfgA, 20000);
+  ok(m > 0, "há um esforço mensal", m);
+  var atingido = simularEstrategia(Object.assign({}, cfgA, {mensal:m})).valorLiquido;
+  eq(atingido, 20000, "aplicando esse esforço, atinge a meta", 1);
+  eq(mensalParaMeta(cfgA, 0), 0, "meta nula não exige esforço");
+  // Se o inicial já cobre a meta, o esforço é zero.
+  var cfgCob = cfgEstrategia(Object.assign({}, e0, {anos:5, inicial:25000, inflacao:0}), null, "aforro");
+  eq(mensalParaMeta(cfgCob, 20000), 0, "inicial que já chega dispensa esforço");
+
+  // Renda sustentável: 4% ao ano.
+  eq(rendaSustentavel(120000), 120000*0.04/12, "regra dos 4%");
+  eq(rendaSustentavel(0), 0, "sem capital, sem renda");
+})();
+
+G("meta de cada objetivo");
+(function(){
+  reporEstado();
+  var e0 = estadoVazio().estrategia;
+  // Casa: meta = entrada + custos
+  var mc = metaObjetivo(Object.assign({}, e0, {objetivo:"entrada", precoCasa:250000, ltv:90, jovemImt:false}));
+  eq(mc.meta, custosCompraCasa(250000, 90, false).total, "casa: total a juntar");
+  // Automóvel: meta = preço
+  eq(metaObjetivo(Object.assign({}, e0, {objetivo:"automovel", precoAuto:18000})).meta, 18000, "automóvel: o preço");
+  // Emergência: meses × despesa mensal do plano
+  S.recorrentes.push({id:"d1", tipo:"despesa", nome:"Renda", categoriaId:"", membroId:"",
+    valor:800, frequencia:"mensal", inicio:"", fim:"", ativo:true});
+  var me = metaObjetivo(Object.assign({}, e0, {objetivo:"emergencia", mesesEmerg:6}));
+  eq(me.meta, 6 * planoMes(MES).desp, "emergência: meses × despesa");
+  ok(me.meta > 0, "com despesa no plano, a meta é positiva", me.meta);
+  // Reforma / investir não têm meta fixa
+  eq(metaObjetivo(Object.assign({}, e0, {objetivo:"reforma"})).meta, 0, "reforma não tem meta fixa");
+  eq(metaObjetivo(Object.assign({}, e0, {objetivo:"investir"})).meta, 0, "investir não tem meta fixa");
+})();
+
+/* ============================================================
    Relatório
    ============================================================ */
 S = normalizar(estadoUtilizador);

@@ -146,6 +146,26 @@ Para os ativos que rendem, três leituras lado a lado:
 ### Objetivos de poupança
 Metas com valor-alvo e prazo. Calcula o que falta, o **esforço mensal necessário** e se esse esforço cabe no saldo previsto.
 
+### Estratégias de poupança e investimento
+
+Um separador de **simuladores interativos**, um por objetivo. Escolhe-se o objetivo, o instrumento, a poupança mensal e o horizonte, e a ferramenta projeta o resultado **líquido do imposto português de 2026** de cada instrumento — com deslizadores que recalculam ao vivo.
+
+Cinco objetivos, cada um com os instrumentos que costumam fazer-lhe sentido:
+
+| Objetivo | O que calcula | Instrumentos sugeridos |
+| --- | --- | --- |
+| 🏖️ **Reforma** | Capital acumulado, renda mensal sustentável (regra dos 4%) e poupança no IRS via PPR | PPR, ETF, ações, obrigações, aforro |
+| 🏠 **Entrada para casa** | Entrada + IMT + Imposto de Selo + escritura, e o esforço mensal para lá chegar | Aforro, certificados do tesouro, depósito, obrigações, ETF |
+| 🚗 **Comprar automóvel** | Meta e esforço mensal, privilegiando capital garantido | Aforro, depósito, tesouro, obrigações |
+| 🛟 **Fundo de emergência** | Meses de despesa a cobrir (lidos do plano) e liquidez necessária | Depósito, poupança, aforro |
+| 📈 **Fazer crescer o capital** | Valor final líquido, rendimento e imposto, sem meta fixa | ETF, ações, fundos, cripto, PPR, obrigações, aforro |
+
+**A fiscalidade está no centro.** Cada instrumento é projetado com o seu regime real: os **juros** (depósitos, poupança, certificados de aforro Série F, obrigações) capitalizam ao líquido dos 28% retidos na fonte; as **mais-valias** (ETF, ações, fundos) crescem ao bruto e pagam 28% só no resgate; a **cripto** fica isenta a partir de um ano de detenção; o **PPR** não é tributado na acumulação, paga 8% no resgate e dá dedução à coleta de 20% até ao limite pela idade. Uma **tabela compara todos os instrumentos** do objetivo com a mesma poupança, mostrando o valor final líquido de cada um.
+
+Na compra de casa, os **custos** decompõem-se pelas tabelas de IMT de 2026 (Continente, habitação própria e permanente), com o Imposto de Selo de 0,8% e a **isenção para jovens até 35 anos** (até 330 539 €).
+
+**Executar a estratégia** integra-a no resto do orçamento de uma só vez: cria uma **rubrica de poupança** no plano mensal, um **ativo** que passa a crescer no balanço e nas projeções (e, sendo PPR, alimenta o benefício fiscal), e — havendo meta — um **objetivo** com prazo. É uma ferramenta de cálculo, não aconselhamento financeiro.
+
 ### Créditos
 
 Cada empréstimo pode ser de **taxa fixa** ou de **taxa variável (indexada)**:
@@ -329,8 +349,9 @@ O `sw.js` coloca a aplicação em cache com estratégia *network-first* — atua
 5. **Créditos** → registar os empréstimos, associar cada um ao ativo que financia e escolher o regime de taxa
 6. **Despesas → Limites** → *Preencher com o plano* e ajustar os tetos das categorias variáveis
 7. **Objetivos** → definir metas com prazo
-8. Ao longo do mês, **Despesas → Movimentos** → lançar o que vai acontecendo
-9. **Painel** → acompanhar o desvio face ao previsto e o património líquido
+8. **Estratégias** → simular como poupar para cada objetivo (reforma, casa, automóvel) e, quando encaixar, executar a estratégia para o orçamento
+9. Ao longo do mês, **Despesas → Movimentos** → lançar o que vai acontecendo
+10. **Painel** → acompanhar o desvio face ao previsto e o património líquido
 
 Passos 4 e 5 podem trocar de ordem: se criar o ativo primeiro, a ligação faz-se no formulário do crédito.
 
@@ -378,7 +399,7 @@ Organização do código dentro do `<script>`:
 
 ### Testes
 
-Três suites, 10 318 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
+Três suites, 10 505 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
 
 ```js
 ["/qa.js","/qa-ui.js","/qa-limites.js"].reduce((p,src)=>p.then(()=>new Promise(r=>{
@@ -388,8 +409,8 @@ Três suites, 10 318 asserções, executadas dentro da própria aplicação. Par
 
 | Ficheiro | O que cobre | Asserções |
 | --- | --- | --- |
-| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização, TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), projeções, migração, passe de cálculo, coerência do exemplo e do código | 3391 |
-| `qa-ui.js` | interações: cada vista, formulário, validação, deslizador, ordenação, gráfico, calculadoras de prestações, subcategoria das prestações, explicador, diálogo, exportação | 412 |
+| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização, TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), estratégias de investimento (IMT/selo na compra, regime fiscal por instrumento, simulador, esforço para a meta), projeções, migração, passe de cálculo, coerência do exemplo e do código | 3552 |
+| `qa-ui.js` | interações: cada vista, formulário, validação, deslizador, ordenação, gráfico, calculadoras de prestações, subcategoria das prestações, estratégias e a sua execução no orçamento, explicador, diálogo, exportação | 438 |
 | `qa-limites.js` | casos adversos: valores absurdos, referências quebradas, fronteiras temporais, volume, identidades contabilísticas | 6515 |
 
 As suites repõem o estado do utilizador no fim e não deixam rasto. Cada uma reporta em `window.__QA`, `window.__QAUI` e `window.__QALIM`.
