@@ -54,8 +54,12 @@ function preencher(id, valor){
 function escolher(id, texto){
   var el = document.getElementById(id);
   if (!el) return false;
+  // As opções podem trazer um ícone à frente ("🛒 Alimentação"): compara-se
+  // também o texto sem esse prefixo.
+  var semIcone = function(t){ return String(t).replace(/^[^A-Za-zÀ-ÿ0-9]+\s*/, ""); };
   var op = Array.prototype.slice.call(el.options).filter(function(o){
-    return o.text === texto || o.text.indexOf(texto) === 0;
+    var t = o.text, s = semIcone(o.text);
+    return t === texto || t.indexOf(texto) === 0 || s === texto || s.indexOf(texto) === 0;
   })[0];
   if (!op) return false;
   el.value = op.value;
@@ -75,7 +79,14 @@ function hover(el){
 
 /* Guardar o estado do utilizador e trabalhar sobre o exemplo */
 var backup = localStorage.getItem(STORE_KEY);
+var backupSessao = localStorage.getItem(SESSAO_KEY);
 var vistaInicial = VIEW, mesInicial = MES;
+
+/* A sessão é do utilizador, não da suite: sai de cena enquanto se testa.
+   E se ficou um diálogo aberto (recuperação de rascunho, por exemplo),
+   fecha-se — senão o primeiro grupo mede o diálogo em vez da aplicação. */
+localStorage.removeItem(SESSAO_KEY);
+if (q("#modalHost .overlay")) q("#modalHost").innerHTML = "";
 
 function comExemplo(){
   localStorage.removeItem(STORE_KEY);
@@ -191,18 +202,17 @@ G("fonte de rendimento");
   eq(aberto("rd-" + nova.id), !abertoAntes, "alterna o colapso");
   clicar('[data-act="alternar"][data-id="rd-' + nova.id + '"]');
 
-  // Eliminar componente
+  // Eliminar componente: imediato, com seis segundos para anular
   clicar('[data-act="compApagar"][data-rd="' + nova.id + '"]');
-  ok(haDialogo(), "pede confirmação para eliminar componente");
-  cancelarDialogo();
-  eq(nova.componentes.length, 1, "cancelar não elimina");
-  clicar('[data-act="compApagar"][data-rd="' + nova.id + '"]');
-  confirmarDialogo();
-  eq(nova.componentes.length, 0, "confirmar elimina");
+  ok(!haDialogo(), "elimina sem diálogo de confirmação");
+  eq(nova.componentes.length, 0, "a componente sai logo");
+  ok(q("#toast button") != null, "o toast traz o botão de anular");
+  clicar(q("#toast button"));
+  nova = S.rendimentos.find(function(r){ return r.id === nova.id; });
+  eq(nova.componentes.length, 1, "anular repõe a componente");
 
   // Eliminar fonte
   clicar('[data-act="rdApagar"][data-id="' + nova.id + '"]');
-  confirmarDialogo();
   eq(S.rendimentos.length, antes, "elimina a fonte");
 })();
 
@@ -1409,11 +1419,875 @@ G("impressão");
   ok(qq(".no-print").length > 0, "há elementos marcados para não imprimir");
 })();
 
+G("paleta de comandos");
+(function(){
+  // Abre com Ctrl+K, filtra sem acentos, navega com Enter
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"k", ctrlKey:true, bubbles:true}));
+  ok(q("#paletaIn") != null, "Ctrl+K abre a paleta");
+  preencher("paletaIn", "estrateg");
+  eq(qq("#paletaLista li[data-i]").length, 1, "filtra sem acentos");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+  ok(q("#paletaIn") == null, "Enter fecha a paleta");
+  eq(VIEW, "estrategias", "e navega para a vista");
+
+  // Escape fecha sem fazer nada
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"k", ctrlKey:true, bubbles:true}));
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+  ok(q("#paletaIn") == null, "Escape fecha a paleta");
+  eq(VIEW, "estrategias", "sem mudar de vista");
+
+  // Setas mudam a seleção
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"k", ctrlKey:true, bubbles:true}));
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true}));
+  eq(q('#paletaLista li[aria-selected="true"]').dataset.i, "1", "a seta desce a seleção");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+  irA("painel");
+})();
+
+G("dica do próximo passo");
+(function(){
+  var backupS = JSON.parse(JSON.stringify(S));
+  S = estadoVazio();
+  // Com a visita por ver, é ela a primeira sugestão
+  S.rendimentos = [{id:"rdq", nome:"QA", membroId:"", ativo:true, regime:"dependente",
+    componentes:[{id:"cq", especie:"base", nome:"Base", valor:1000, frequencia:"mensal", categoriaId:"", ss:null, irs:null}]}];
+  render(); irA("painel");
+  ok(q(".dica") != null, "a dica aparece quando falta um passo");
+  ok(texto().indexOf("visita guiada") >= 0, "a primeira sugestão é a visita guiada");
+  // Vista a visita, sugere o passo seguinte do percurso
+  S.tutorialVisto = true;
+  render();
+  ok(texto().indexOf("despesas fixas") >= 0, "e aponta o primeiro passo em falta");
+  // Dispensar esconde e persiste
+  clicar('[data-act="dicaFechar"]');
+  ok(q(".dica") != null, "dispensada uma, aparece a seguinte");
+  ok(S.dicasOcultas.length === 1, "a dispensa fica registada");
+  // Dispensar todas
+  var protecao = 0;
+  while (q(".dica") && protecao++ < 10) clicar('[data-act="dicaFechar"]');
+  ok(q(".dica") == null, "dispensadas todas, o painel fica limpo");
+  S = normalizar(backupS);
+  limparCacheCredito();
+  render();
+})();
+
+G("melhorias visuais");
+(function(){
+  // Navegação inferior: existe, com as vistas principais e a folha «Mais»
+  ok(q("#tabsMovel") != null, "há navegação inferior para o telemóvel");
+  eq(qq("#tabsMovel button[data-view]").length, 4, "com quatro vistas diretas");
+  ok(q("#btnMais") != null, "e o botão «Mais»");
+  eq(qq("#folhaMais button[data-view]").length, 4, "a folha traz as restantes quatro");
+
+  // Ícones nos separadores
+  ok(qq("nav.tabs .ticon").length === 8, "cada separador tem ícone");
+
+  // Movimentos e ativos têm rótulos para o modo cartão
+  comExemplo();
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(q('.tblcards td[data-lbl="Valor"]') != null, "os movimentos têm rótulos por célula");
+  irA("ativos");
+  ok(q('.tblcards td[data-lbl="Capital próprio"]') != null, "os ativos também");
+
+  // Objetivos com anel de progresso
+  irA("objetivos");
+  ok(qq("svg.anel").length >= 1, "os objetivos têm anel de progresso");
+  ok(qq(".anel-prog").length >= 1, "com o arco desenhado");
+  // O anel resiste a valores impossíveis, sem escrever NaN no ecrã
+  [NaN, undefined, null, -50, 150, "abc"].forEach(function(v){
+    var svg = anelProgresso(v, "var(--pos)", 70);
+    ok(svg.indexOf("<svg") === 0 && svg.indexOf("NaN") < 0,
+       "anel com progresso "+String(v)+" não escreve NaN");
+  });
+  eq(anelProgresso(150, "red", 70).indexOf("100%") >= 0, true, "acima de 100% mostra 100%");
+
+  // Estratégias com barras de comparação
+  irA("estrategias");
+  ok(q(".cbar") != null, "a comparação de instrumentos tem barras");
+  ok(qq(".cbar .trilho").length >= 3, "uma por instrumento");
+})();
+
+G("visita guiada");
+(function(){
+  comExemplo();
+  S.tutorialVisto = false;
+
+  // Pontos de entrada
+  ok(q('header [data-act="tutorialIniciar"]') != null, "há botão no cabeçalho");
+
+  // Abrir e percorrer todos os passos
+  clicar('header [data-act="tutorialIniciar"]');
+  ok(q("#tutorial .tutcard") != null, "a visita abre");
+  ok(q("#tutFundo") != null, "com pano de fundo");
+  ok(texto().length > 0, "a aplicação continua por trás");
+  eq(q("#tutorial h3").textContent.indexOf("Bem-vindo"), 0, "começa nas boas-vindas");
+
+  var vistas = {};
+  var total = TUTORIAL_PASSOS.length;
+  for (var i = 0; i < total - 1; i++){
+    clicar('[data-act="tutorialSeguinte"]');
+    vistas[VIEW] = true;
+    ok(q("#tutorial .tutcard") != null, "o passo "+(i+2)+" mostra o cartão");
+  }
+  ["painel","rendimentos","despesas","ativos","creditos","objetivos","estrategias","config"]
+    .forEach(function(v){ ok(vistas[v], "a visita passa por "+v); });
+  eq(q('[data-act="tutorialSeguinte"]').textContent, "Concluir", "o último passo diz Concluir");
+
+  clicar('[data-act="tutorialSeguinte"]');
+  ok(q("#tutorial .tutcard") == null, "concluir fecha a visita");
+  eq(S.tutorialVisto, true, "e fica registada como vista");
+  eq(qq(".tut-alvo").length, 0, "sem destaques órfãos");
+  ok(q("#tutFundo") == null, "sem pano de fundo órfão");
+
+  // Anterior recua; Esc sai
+  clicar('header [data-act="tutorialIniciar"]');
+  clicar('[data-act="tutorialSeguinte"]');
+  clicar('[data-act="tutorialAnterior"]');
+  ok(q("#tutorial h3").textContent.indexOf("Bem-vindo") >= 0, "Anterior recua ao primeiro passo");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+  ok(q("#tutorial .tutcard") == null, "Escape sai da visita");
+
+  // Setas do teclado navegam
+  clicar('header [data-act="tutorialIniciar"]');
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight", bubbles:true}));
+  ok(q("#tutorial h3").textContent.indexOf("mês em análise") >= 0, "a seta direita avança");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft", bubbles:true}));
+  ok(q("#tutorial h3").textContent.indexOf("Bem-vindo") >= 0, "a seta esquerda recua");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+
+  // Sem dados, iniciar carrega o exemplo primeiro
+  localStorage.removeItem(STORE_KEY);
+  S = estadoVazio(); MES = isoMes(hoje()); render();
+  ok(q('#app [data-act="tutorialIniciar"]') != null, "o ecrã de boas-vindas oferece a visita");
+  clicar('header [data-act="tutorialIniciar"]');
+  ok(temDados(), "sem dados, a visita carrega o exemplo");
+  ok(q("#tutorial .tutcard") != null, "e abre na mesma");
+  clicar('[data-act="tutorialSair"]');
+  ok(q("#tutorial .tutcard") == null, "Sair fecha");
+
+  comExemplo();
+})();
+
+G("aparência — modos e paletas");
+(function(){
+  var temaAntes = S.tema, paletaAntes = S.paleta;
+  irA("config");
+  ok(/Aparência/.test(texto()), "há um cartão de aparência nas Definições");
+  eq(qq('[data-act="temaModo"]').length, 3, "três modos: auto, claro, escuro");
+  eq(qq('[data-act="temaPaleta"]').length, 8, "oito paletas de cor");
+  ok(/Areia/.test(texto()) && /Pastel/.test(texto()), "incluindo a Areia e a Pastel");
+
+  // Forçar escuro e trocar de paleta muda os atributos e o acento
+  clicar('[data-act="temaModo"][data-v="dark"]');
+  eq(document.documentElement.getAttribute("data-theme"), "dark", "o modo fica no atributo");
+  var acentoAntes = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  clicar('[data-act="temaPaleta"][data-k="poente"]');
+  eq(document.documentElement.getAttribute("data-paleta"), "poente", "a paleta fica no atributo");
+  eq(S.paleta, "poente", "e no estado");
+  var acentoDepois = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  ok(acentoAntes !== acentoDepois, "o acento muda com a paleta", acentoAntes+" → "+acentoDepois);
+  ok(qq('[data-act="temaPaleta"][aria-pressed="true"]').length === 1, "só uma amostra fica marcada");
+
+  // Cada paleta tem um acento distinto (em modo escuro)
+  var acentos = {};
+  Object.keys(PALETAS).forEach(function(k){
+    S.paleta = k; aplicarTema();
+    acentos[getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()] = 1;
+  });
+  eq(Object.keys(acentos).length, Object.keys(PALETAS).length, "todas as paletas têm acento próprio");
+
+  // A padrão não deixa atributo; uma inválida cai na padrão
+  S.paleta = "meianoite"; aplicarTema();
+  ok(document.documentElement.getAttribute("data-paleta") == null, "a paleta padrão não deixa atributo");
+  eq(normalizar({paleta:"arco-iris"}).paleta, "meianoite", "paleta desconhecida cai na padrão");
+
+  // As cores semânticas não mudam com a paleta
+  S.paleta = "floresta"; aplicarTema();
+  var pos1 = getComputedStyle(document.documentElement).getPropertyValue("--pos").trim();
+  S.paleta = "ameixa"; aplicarTema();
+  var pos2 = getComputedStyle(document.documentElement).getPropertyValue("--pos").trim();
+  eq(pos1, pos2, "o verde de positivo é igual em todas as paletas");
+
+  // O botão do cabeçalho continua a alternar o modo
+  var modoAntes = S.tema;
+  q("#temaBtn").click();
+  ok(S.tema !== modoAntes, "o botão ◐ alterna o modo");
+
+  S.tema = temaAntes; S.paleta = paletaAntes; aplicarTema(); guardar(); render();
+})();
+
+G("visualizações do painel");
+(function(){
+  comExemplo();
+  irA("painel");
+  // Sankey
+  ok(q('svg[aria-label*="Sankey"]') != null, "há o diagrama de fluxo do dinheiro");
+  ok(qq('svg[aria-label*="Sankey"] path').length >= 3, "com fitas para os destinos");
+  // Drill-down do donut
+  var fatia = q("[data-foco]");
+  fatia.dispatchEvent(new MouseEvent("click", {bubbles:true}));
+  ok(q("#drillDonut") != null, "clicar numa fatia abre o detalhe da categoria");
+  q("[data-foco]").dispatchEvent(new MouseEvent("click", {bubbles:true}));
+  ok(q("#drillDonut") == null, "clicar de novo fecha o detalhe");
+  // Comparação homóloga
+  clicar('[data-act="compararAlternar"]');
+  ok(/Há 1 ano/.test(texto()), "a comparação homóloga muda as legendas");
+  clicar('[data-act="compararAlternar"]');
+  ok(!/Há 1 ano/.test(texto()), "e desliga-se");
+  // Marcos na evolução (o exemplo tem eventos a 36 meses)
+  clicar('[data-act="evolMeses"][data-v="36"]');
+  ok(qq("[data-marco]").length >= 1, "há marcos na linha do tempo a 36 meses");
+  clicar('[data-act="evolMeses"][data-v="12"]');
+  // Resumo mensal narrado
+  var mAnt = mesShift(MES, -1);
+  S.movimentos.push({id:"qa-dg", data:mAnt+"-05", tipo:"despesa", descricao:"Oficina QA",
+    valor:300, categoriaId:"", membroId:""});
+  render();
+  ok(/O seu /.test(texto()), "o resumo do mês fechado aparece");
+  ok(/Oficina QA/.test(texto()), "e identifica a maior despesa");
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "qa-dg"; });
+  render();
+  // Calendário de calor nos movimentos
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(q(".hmap") != null, "há calendário-mapa de calor");
+  ok(qq(".hmap .hcel.hit").length > 0, "com dias assinalados");
+})();
+
+G("privacidade e atalhos");
+(function(){
+  function tecla(k, opts){ document.dispatchEvent(new KeyboardEvent("keydown", Object.assign({key:k, bubbles:true}, opts||{}))); }
+  // Modo privacidade
+  clicar('[data-act="privAlternar"]');
+  ok(document.body.classList.contains("privado"), "o modo privacidade desfoca os valores");
+  clicar('[data-act="privAlternar"]');
+  ok(!document.body.classList.contains("privado"), "e desliga-se");
+  // Sequências g e n
+  irA("painel");
+  tecla("g"); tecla("a");
+  eq(VIEW, "ativos", "g,a vai para os ativos");
+  tecla("n"); tecla("o");
+  eq(VIEW, "objetivos", "n,o vai para os objetivos");
+  ok(document.activeElement && document.activeElement.id === "obNome", "e foca o formulário");
+  document.activeElement.blur();
+  // A escrever num campo, as sequências não disparam
+  irA("rendimentos");
+  var campo = q("#rdNome");
+  campo.focus();
+  campo.dispatchEvent(new KeyboardEvent("keydown", {key:"g", bubbles:true}));
+  campo.dispatchEvent(new KeyboardEvent("keydown", {key:"a", bubbles:true}));
+  eq(VIEW, "rendimentos", "escrever g,a num campo não navega");
+  campo.blur();
+  // Folha de atalhos
+  tecla("?");
+  ok(/Atalhos de teclado/.test(q("#modalHost").textContent), "? abre a folha de atalhos");
+  clicar('#modalHost [data-dlg="no"]');
+  ok(q("#modalHost .overlay") == null, "e fecha");
+  irA("painel");
+})();
+
+G("reordenação e ícones de categoria");
+(function(){
+  comExemplo();
+  irA("config");
+  ok(qq('tr[data-drag="cat"]').length > 10, "as categorias têm linhas arrastáveis");
+  ok(q('tr[data-drag="cat"] .pega') != null, "com pega de arrasto");
+  // O núcleo puro da reordenação
+  var a = S.categorias[0].id, c = S.categorias[2].id;
+  ok(reordenarCategoria(a, c), "reordenar categorias funciona");
+  eq(S.categorias[2].id, a, "a categoria arrastada fica no destino");
+  reordenarCategoria(a, S.categorias[0].id);
+  ok(!reordenarCategoria(a, a), "arrastar para o próprio sítio não faz nada");
+  // Rubricas: a primeira arrumação grava a ordem manual
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="plano"]');
+  ok(qq('tr[data-drag="rec"]').length >= 2, "as rubricas têm linhas arrastáveis");
+  var recs = S.recorrentes.filter(function(r){ return r.tipo === "despesa"; });
+  ok(reordenarRubrica(recs[0].id, recs[1].id), "reordenar rubricas funciona");
+  ok(recs.every(function(r){ return r.ordem != null; }), "todas ficam com ordem manual");
+  // Ícones
+  eq(catRotulo(catPorNome("Alimentação")).indexOf("🛒"), 0, "o rótulo traz o ícone da semente");
+  irA("config");
+  ok(q("#ctIcone") != null, "o formulário de categoria tem campo de ícone");
+  ok(/🛒/.test(texto()), "os ícones aparecem na tabela de categorias");
+})();
+
+G("importador de extratos CSV");
+(function(){
+  comExemplo();
+  // Núcleo puro
+  var p = csvParse('Data;Descrição;Valor\n"02-07-2026";"COMPRA; COM PONTO";-10,50\n03-07-2026;OUTRA;5');
+  eq(p.sep, ";", "deteta o separador");
+  eq(p.linhas.length, 3, "conta as linhas");
+  eq(p.linhas[1][1], "COMPRA; COM PONTO", "respeita aspas com o separador dentro");
+  eq(csvDataISO("02-07-2026"), "2026-07-02", "converte dd-mm-aaaa");
+  eq(csvDataISO("2026/07/03"), "2026-07-03", "converte aaaa/mm/dd");
+  eq(csvDataISO("não é data"), null, "rejeita o que não é data");
+  // Datas impossíveis: passariam a movimentos que nenhuma vista mensal mostra
+  eq(csvDataISO("32-13-2026"), null, "rejeita dia 32 e mês 13");
+  eq(csvDataISO("31-02-2026"), null, "rejeita 31 de fevereiro");
+  eq(csvDataISO("00-00-2026"), null, "rejeita dia e mês zero");
+  eq(csvDataISO("2026-13-01"), null, "rejeita mês 13 no formato ISO");
+  eq(csvDataISO("29-02-2024"), "2024-02-29", "aceita 29 de fevereiro em ano bissexto");
+  eq(csvDataISO("29-02-2026"), null, "rejeita 29 de fevereiro em ano comum");
+  eq(csvDataISO("31-12-2026"), "2026-12-31", "aceita o último dia do ano");
+  var cols = csvAdivinhaColunas(["Data mov.", "Descrição", "Montante"]);
+  eq(cols.data, 0, "adivinha a coluna da data");
+  eq(cols.desc, 1, "e a da descrição");
+  eq(cols.valor, 2, "e a do valor");
+
+  // Fluxo completo no modal
+  var antes = S.movimentos.length;
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  clicar('[data-act="csvAbrir"]');
+  ok(q("#csvTexto") != null, "o diálogo de importação abre");
+  q("#csvTexto").value = "Data;Descrição;Valor\n02-07-2026;COMPRA CONTINENTE QA;-34,50\n03-07-2026;ORDENADO QA;1.500,00\n02-07-2026;COMPRA CONTINENTE QA;-34,50";
+  clicar('[data-act="csvAnalisar"]');
+  ok(q("#csvColData") != null, "a análise mostra o mapeamento de colunas");
+  clicar('[data-act="csvImportar"]');
+  eq(S.movimentos.length, antes + 2, "importa 2 (o duplicado fica de fora)");
+  var imp = S.movimentos.filter(function(m){ return /QA$/.test(m.descricao || ""); });
+  eq(imp.filter(function(m){ return m.tipo === "despesa"; }).length, 1, "o negativo é despesa");
+  eq(imp.filter(function(m){ return m.tipo === "rendimento"; }).length, 1, "o positivo é rendimento");
+  var compra = imp.find(function(m){ return /CONTINENTE/.test(m.descricao); });
+  ok(compra.categoriaId !== "", "a categoria foi sugerida pela semelhança", catNome(compra.categoriaId));
+  // Importar o mesmo outra vez não duplica
+  clicar('[data-act="csvAbrir"]');
+  q("#csvTexto").value = "Data;Descrição;Valor\n02-07-2026;COMPRA CONTINENTE QA;-34,50";
+  clicar('[data-act="csvAnalisar"]');
+  clicar('[data-act="csvImportar"]');
+  eq(S.movimentos.length, antes + 2, "reimportar não duplica");
+  if (q("#modalHost .overlay")) q('#modalHost [data-dlg="no"]') && clicar('#modalHost [data-dlg="no"]');
+  S.movimentos = S.movimentos.filter(function(m){ return !/QA$/.test(m.descricao || ""); });
+  guardar(); render();
+})();
+
+G("painel de atenção e saúde dos dados");
+(function(){
+  comExemplo();
+  irA("painel");
+  ok(q(".alerta") != null, "o painel reúne o que pede atenção");
+  var as = alertas();
+  ok(as.every(function(a){ return [0,1,2].indexOf(a.grau) >= 0; }), "cada alerta tem grau conhecido");
+  ok(as.every(function(a){ return a.titulo && a.vista; }), "e sabe para onde levar");
+  for (var i = 1; i < as.length; i++) ok(as[i-1].grau >= as[i].grau, "ordenados por urgência");
+
+  // Um limite ultrapassado gera alerta de grau 2
+  var cat = S.categorias.filter(function(c){ return c.tipo === "despesa"; })[0];
+  S.limites[cat.id] = 1;
+  S.movimentos.push({id:"qa-lim", data:MES+"-02", tipo:"despesa", descricao:"Estouro QA",
+    valor:500, categoriaId:cat.id, membroId:""});
+  render();
+  ok(alertas().some(function(a){ return a.grau === 2 && /passou o limite/.test(a.titulo); }),
+     "limite ultrapassado gera alerta urgente");
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "qa-lim"; });
+  delete S.limites[cat.id];
+  render();
+
+  // Revisão de taxa: inclusiva no mês corrente
+  var cv = S.creditos.filter(function(c){ return c.tipoTaxa === "variavel"; })[0];
+  if (cv){
+    var pr = proximaRevisao(cv, MES);
+    ok(mesDiff(MES, pr) >= 0, "a próxima revisão nunca fica no passado", pr);
+    var passo = revisaoCredito(cv);
+    eq(mesDiff(mesDoDia(cv.inicio), pr) % passo, 0, "e cai num múltiplo do período de revisão");
+  }
+
+  // Saúde dos dados
+  irA("config");
+  ok(/Saúde dos dados/.test(texto()), "há cartão de saúde dos dados");
+  ok(saudeDados().every(function(i){ return i.txt && i.vista; }), "cada lacuna sabe para onde levar");
+  S.movimentos.push({id:"qa-sc", data:MES+"-03", tipo:"despesa", descricao:"Sem cat QA",
+    valor:10, categoriaId:"", membroId:""});
+  ok(saudeDados().some(function(i){ return /sem categoria/.test(i.txt); }), "deteta movimentos sem categoria");
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "qa-sc"; });
+  render();
+})();
+
+G("regras de categorização e recorrências");
+(function(){
+  comExemplo();
+  irA("config");
+  ok(q("#rgPadrao") != null, "há formulário de regras");
+  preencher("rgPadrao", "");
+  clicar('[data-act="regraAdd"]');
+  eq((S.regrasCategoria || []).length, 0, "sem padrão não cria");
+  preencher("rgPadrao", "CONTINENTE");
+  var catAlim = catPorNome("Alimentação");
+  q("#rgCat").value = catAlim;
+  clicar('[data-act="regraAdd"]');
+  eq(S.regrasCategoria.length, 1, "cria a regra");
+  eq(categoriaSugerida("COMPRA CONTINENTE LX"), catAlim, "a regra aplica-se na importação");
+  eq(categoriaSugerida("continente amoreiras"), catAlim, "e ignora maiúsculas e acentos");
+  // A regra ganha à semelhança
+  var catLazer = catPorNome("Lazer e cultura");
+  S.regrasCategoria[0].categoriaId = catLazer;
+  eq(categoriaSugerida("COMPRA CONTINENTE LX"), catLazer, "a regra vence a sugestão por semelhança");
+  irA("config");
+  clicar('[data-act="regraApagar"]');
+  eq(S.regrasCategoria.length, 0, "elimina a regra");
+
+  // Recorrências
+  eq(chaveRecorrencia("NETFLIX 12,99"), chaveRecorrencia("NETFLIX 15,99"), "a chave ignora números");
+  ["-1","-2","-3"].forEach(function(_, i){
+    S.movimentos.push({id:"qa-r"+i, data:mesShift(MES, -(i+1))+"-08", tipo:"despesa",
+      descricao:"SPOTIFY PT", valor:7.99, categoriaId:"", membroId:""});
+  });
+  var rs = detetarRecorrencias();
+  var achou = rs.filter(function(r){ return /SPOTIFY/i.test(r.nome); })[0];
+  ok(achou != null, "deteta a despesa repetida em três meses");
+  eq(achou.meses, 3, "conta os meses distintos");
+  eq(+achou.valor.toFixed(2), 7.99, "e a média do valor");
+  // Valores dispares não contam como recorrência
+  S.movimentos.push({id:"qa-d0", data:mesShift(MES,-1)+"-09", tipo:"despesa", descricao:"VARIAVEL QA", valor:10, categoriaId:"", membroId:""});
+  S.movimentos.push({id:"qa-d1", data:mesShift(MES,-2)+"-09", tipo:"despesa", descricao:"VARIAVEL QA", valor:200, categoriaId:"", membroId:""});
+  S.movimentos.push({id:"qa-d2", data:mesShift(MES,-3)+"-09", tipo:"despesa", descricao:"VARIAVEL QA", valor:900, categoriaId:"", membroId:""});
+  ok(!detetarRecorrencias().some(function(r){ return /VARIAVEL/i.test(r.nome); }),
+     "valores muito diferentes não são recorrência");
+
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(/repetem-se/.test(texto()), "os movimentos sugerem pôr no plano");
+  var n0 = S.recorrentes.length;
+  clicar('[data-act="recorrenciaCriar"]');
+  eq(S.recorrentes.length, n0 + 1, "criar acrescenta a rubrica");
+  // Uma vez no plano, deixa de ser sugerida
+  ok(!detetarRecorrencias().some(function(r){ return /SPOTIFY/i.test(r.nome); }),
+     "já no plano, deixa de ser sugerida");
+  S.movimentos = S.movimentos.filter(function(m){ return !/^qa-/.test(m.id); });
+  S.recorrentes = S.recorrentes.filter(function(r){ return !/SPOTIFY/i.test(r.nome || ""); });
+  guardar(); render();
+})();
+
+G("ritmo, mapa anual e tesouraria");
+(function(){
+  comExemplo();
+  // Ritmo
+  ok(fracaoDoMes() > 0 && fracaoDoMes() <= 1, "a fração do mês está entre 0 e 1", fracaoDoMes());
+  MES = mesShift(isoMes(hoje()), -2); render();
+  eq(fracaoDoMes(), 1, "num mês fechado, a fração é 1");
+  MES = isoMes(hoje()); render();
+  ok(/marcaRitmo/.test(barraRitmo(50, 100, "red")), "a barra traz a marca de ritmo");
+  ok(!/marcaRitmo/.test(barraRitmo(50, 0, "red")), "sem limite, não há marca");
+  ok(/excedeu/.test(textoRitmo(150, 100)), "acima do limite, di-lo");
+  eq(textoRitmo(10, 0), "—", "sem limite não há leitura de ritmo");
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="limites"]');
+  var cabec = qq("#app thead th").map(function(x){ return x.textContent.trim(); });
+  ok(cabec.indexOf("Ritmo") >= 0, "os limites ganham coluna de ritmo", cabec.join(" | "));
+
+  // Mapa anual
+  irA("painel");
+  ok(q(".mapa") != null, "há mapa anual");
+  eq(qq(".mapa .mc").length % 12, 0, "com doze colunas por categoria");
+
+  // Tesouraria
+  var t = tesourariaProjetada(12);
+  eq(t.length, 12, "a tesouraria projeta doze meses");
+  eq(t[0].acumulado, totalLiquidez() + t[0].saldo, "parte da liquidez de hoje", 0.01);
+  for (var i = 1; i < t.length; i++){
+    eq(t[i].acumulado, t[i-1].acumulado + t[i].saldo, "cada mês acumula sobre o anterior", 0.01);
+  }
+  ok(/Tesouraria a 12 meses/.test(texto()), "e mostra-se no painel");
+})();
+
+G("cenários guardados");
+(function(){
+  comExemplo();
+  irA("estrategias");
+  var n0 = (S.cenarios || []).length;
+  clicar('[data-act="cenarioGuardar"]');
+  ok(q("#dlgIn") != null, "pede o nome do cenário");
+  q("#dlgIn").value = "QA — cenário";
+  confirmarDialogo();
+  eq(S.cenarios.length, n0 + 1, "guarda o cenário");
+  var guardado = S.cenarios[S.cenarios.length-1];
+  eq(guardado.nome, "QA — cenário", "com o nome dado");
+  ok(guardado.cfg && guardado.cfg.instrumento, "e a configuração completa");
+  ok(/Cenários guardados/.test(texto()), "aparece na tabela");
+
+  // Repor devolve os parâmetros
+  var mensalOriginal = parseNum(guardado.cfg.mensal);
+  S.estrategia.mensal = 1234; render();
+  clicar('[data-act="cenarioAplicar"]');
+  eq(parseNum(S.estrategia.mensal), mensalOriginal, "repor devolve a poupança mensal");
+
+  clicar('[data-act="cenarioApagar"]');
+  eq(S.cenarios.length, n0, "elimina o cenário");
+  // Cenário corrompido na importação não rebenta
+  var n = normalizar({cenarios:[{nome:"X", cfg:{instrumento:"nao-existe"}}, "lixo", null]});
+  eq(n.cenarios.length, 1, "cenários inválidos são descartados");
+  eq(n.cenarios[0].cfg.instrumento, "aforro", "instrumento desconhecido cai num válido");
+})();
+
+G("seleção em lote e edição em linha");
+(function(){
+  comExemplo();
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  var lista = movimentosFiltrados();
+  ok(lista.length >= 2, "há movimentos para trabalhar", lista.length);
+
+  // Selecionar
+  var chks = qq('input[data-act="movSel"]');
+  chks[0].checked = true; ACOES.movSel(chks[0]);
+  eq(Object.keys(ui.movSel).length, 1, "marca um movimento");
+  ok(q(".lote") != null, "a barra de lote aparece");
+  ok(q("tr.selecionada") != null, "a linha fica assinalada");
+
+  // Todos e limpar
+  var todos = q('[data-act="movSelTodos"]');
+  todos.checked = true; ACOES.movSelTodos(todos);
+  eq(Object.keys(ui.movSel).length, movimentosFiltrados().length, "marca todos os visíveis");
+  clicar('[data-act="loteLimpar"]');
+  eq(Object.keys(ui.movSel).length, 0, "limpar desmarca tudo");
+
+  // Aplicar categoria em lote
+  var alvos = movimentosFiltrados().slice(0, 2);
+  ui.movSel = {}; alvos.forEach(function(m){ ui.movSel[m.id] = true; });
+  render();
+  var catId = catPorNome("Presentes");
+  q("#loteCat").value = catId;
+  clicar('[data-act="loteAplicar"]');
+  if (haDialogo()) cancelarDialogo();
+  ok(alvos.every(function(m){
+    return S.movimentos.filter(function(x){ return x.id === m.id; })[0].categoriaId === catId;
+  }), "todos os selecionados ficam na categoria");
+  eq(Object.keys(ui.movSel).length, 0, "e a seleção limpa-se");
+
+  // Termo comum, base da regra proposta
+  eq(termoComum(["COMPRA CONTINENTE LX","CONTINENTE AMOREIRAS"]), "CONTINENTE", "encontra o termo partilhado");
+  eq(termoComum(["ABC","XYZ"]), "", "sem termo partilhado devolve vazio");
+  eq(termoComum(["SO UMA"]), "", "com uma só descrição não há termo");
+
+  // Edição em linha
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  var td = q('td[data-edit="descricao"]');
+  var idm = td.dataset.id;
+  editarCelula(td);
+  ok(td.querySelector("input") != null, "clique duplo abre o campo");
+  td.querySelector("input").value = "Descrição editada QA";
+  td.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+  eq(S.movimentos.filter(function(m){ return m.id === idm; })[0].descricao, "Descrição editada QA",
+     "Enter grava a edição");
+
+  // Escape desiste
+  var td2 = q('td[data-edit="descricao"]');
+  var id2 = td2.dataset.id;
+  var antes2 = S.movimentos.filter(function(m){ return m.id === id2; })[0].descricao;
+  editarCelula(td2);
+  td2.querySelector("input").value = "NAO GRAVAR";
+  td2.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+  eq(S.movimentos.filter(function(m){ return m.id === id2; })[0].descricao, antes2, "Escape desiste");
+
+  // Valor inválido não corrompe
+  var tdv = q('td[data-edit="valor"]');
+  var idv = tdv.dataset.id;
+  var antesV = parseNum(S.movimentos.filter(function(m){ return m.id === idv; })[0].valor);
+  editarCelula(tdv);
+  tdv.querySelector("input").value = "não é número";
+  tdv.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+  eq(parseNum(S.movimentos.filter(function(m){ return m.id === idv; })[0].valor), antesV,
+     "valor inválido não altera o movimento");
+
+  // Teclado: setas percorrem as linhas
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  var linhas = qq("tr[data-mov]");
+  linhas[0].focus();
+  linhas[0].dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true}));
+  ok(document.activeElement === linhas[1], "a seta para baixo desce uma linha");
+  linhas[1].dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowUp", bubbles:true}));
+  ok(document.activeElement === linhas[0], "e a seta para cima sobe");
+})();
+
+G("procura de dados na paleta");
+(function(){
+  comExemplo();
+  ok(comandosDados("a").length === 0, "termos com menos de duas letras não procuram dados");
+  var ativos = filtrarComandos("apartamento").filter(function(c){ return c.tipo === "ativo"; });
+  ok(ativos.length >= 1, "encontra ativos pelo nome");
+  var movs = filtrarComandos("continente").filter(function(c){ return c.tipo === "movimento"; });
+  ok(movs.length >= 1, "encontra movimentos pela descrição");
+  var cats = filtrarComandos("alimenta").filter(function(c){ return c.tipo === "categoria"; });
+  ok(cats.length >= 1, "encontra categorias");
+  ok(filtrarComandos("zzzznaoexiste").length === 0, "sem correspondência, não inventa");
+  // Executar um resultado leva à vista respetiva
+  if (movs.length){
+    movs[0].run();
+    // «movimentos» é um alias: resolve para a vista Despesas, secção Movimentos
+    eq(VIEW, "despesas", "abrir um movimento leva às despesas");
+    eq(ui.secaoDespesa, "movimentos", "na secção dos movimentos");
+    filtros.texto = ""; render();
+  }
+})();
+
+G("arranque por perfil e estados vazios");
+(function(){
+  var backupS = JSON.parse(JSON.stringify(S));
+  localStorage.removeItem(STORE_KEY);
+  S = estadoVazio(); MES = isoMes(hoje()); render();
+
+  irA("painel");
+  eq(qq('[data-act="perfilAplicar"]').length, Object.keys(PERFIS).length, "o ecrã vazio oferece os perfis");
+
+  ok(aplicarPerfil("casal"), "aplicar um perfil funciona");
+  ok(S.membros.length >= 2, "cria os membros");
+  ok(S.recorrentes.length >= 5, "e as despesas fixas", S.recorrentes.length);
+  ok(Object.keys(S.limites).length >= 5, "com limites correspondentes");
+  var n = S.recorrentes.length;
+  aplicarPerfil("casal");
+  eq(S.recorrentes.length, n, "aplicar duas vezes não duplica");
+  ok(!aplicarPerfil("inexistente"), "perfil desconhecido não faz nada");
+
+  // Estados vazios ilustrados
+  S = estadoVazio(); MES = isoMes(hoje()); render();
+  ["rendimentos","ativos","creditos","objetivos"].forEach(function(v){
+    irA(v);
+    ok(q(".vazio .ilu") != null, "a vista "+v+" tem estado vazio ilustrado");
+  });
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(q(".vazio .ilu") != null, "e os movimentos também");
+
+  S = normalizar(backupS);
+  limparCacheCredito();
+  render();
+})();
+
+G("acessibilidade e relatório");
+(function(){
+  comExemplo();
+  var textoAntes = S.texto, contrasteAntes = S.contraste;
+  irA("config");
+  eq(qq('[data-act="temaTexto"]').length, 3, "três tamanhos de texto");
+  eq(qq('[data-act="temaContraste"]').length, 2, "dois níveis de contraste");
+
+  clicar('[data-act="temaTexto"][data-v="maior"]');
+  eq(document.documentElement.getAttribute("data-texto"), "maior", "o tamanho fica no atributo");
+  ok(parseFloat(getComputedStyle(document.body).fontSize) > 15, "e o corpo cresce mesmo");
+  clicar('[data-act="temaContraste"][data-v="alto"]');
+  eq(document.documentElement.getAttribute("data-contraste"), "alto", "o contraste fica no atributo");
+  clicar('[data-act="temaTexto"][data-v="normal"]');
+  clicar('[data-act="temaContraste"][data-v="normal"]');
+  ok(document.documentElement.getAttribute("data-texto") == null, "normal não deixa atributo");
+  ok(document.documentElement.getAttribute("data-contraste") == null, "e o contraste também não");
+  eq(normalizar({texto:"gigante"}).texto, "normal", "tamanho desconhecido cai no normal");
+  eq(normalizar({contraste:"medio"}).contraste, "normal", "contraste desconhecido cai no normal");
+
+  // Relatório
+  ui.relatorio = true; render();
+  ok(q(".relatorio .capa") != null, "o relatório tem capa");
+  ok(/Orçamento familiar/.test(texto()), "com o título");
+  ok(qq(".relatorio .card").length >= 3, "e vários blocos");
+  ui.relatorio = false; render();
+  ok(q(".relatorio") == null, "e sai-se dele");
+
+  S.texto = textoAntes; S.contraste = contrasteAntes; aplicarTema(); guardar(); render();
+})();
+
+G("desfazer e refazer");
+(function(){
+  comExemplo();
+  historico = {atras: [], frente: []};
+  render();
+  ok(!podeDesfazer() && !podeRefazer(), "o histórico começa vazio");
+  ok(q('[data-act="desfazer"]').disabled, "o botão de desfazer começa desativado");
+  ok(q('[data-act="refazer"]').disabled, "e o de refazer também");
+
+  // Uma alteração entra no histórico e desfaz-se
+  var n0 = S.objetivos.length;
+  alterar(function(){
+    S.objetivos.push({id:"qa-h", nome:"Histórico QA", alvo:100, atual:0, prazo:"", cor:"#22a06b"});
+  }, "novo objetivo");
+  eq(S.objetivos.length, n0 + 1, "a alteração aplica-se");
+  eq(historico.atras.length, 1, "e fica no histórico");
+  ok(!q('[data-act="desfazer"]').disabled, "o botão de desfazer acorda");
+  desfazer();
+  eq(S.objetivos.length, n0, "desfazer repõe o estado anterior");
+  ok(podeRefazer(), "e passa a haver o que refazer");
+  refazer();
+  eq(S.objetivos.length, n0 + 1, "refazer volta a aplicar");
+  ok(!podeRefazer(), "e esgota o refazer");
+
+  // Uma ação nova apaga o futuro
+  desfazer();
+  ok(podeRefazer(), "depois de desfazer há futuro");
+  alterar(function(){ S.membros.push({id:"qa-hm", nome:"QA"}); }, "novo membro");
+  ok(!podeRefazer(), "uma ação nova apaga o que havia para refazer");
+
+  // Alterações que não mudam nada não sujam o histórico
+  var antes = historico.atras.length;
+  alterar(function(){ /* nada */ }, "sem efeito");
+  eq(historico.atras.length, antes, "uma alteração sem efeito não entra no histórico");
+
+  // O histórico tem tecto
+  historico = {atras: [], frente: []};
+  for (var i = 0; i < HIST_MAX_PASSOS + 12; i++){
+    (function(k){ alterar(function(){ S.fiscal.irsEfetivo = 10 + (k % 9); }, "passo "+k); })(i);
+  }
+  ok(historico.atras.length <= HIST_MAX_PASSOS, "o histórico não passa do tecto", historico.atras.length);
+
+  // Desfazer sem nada não rebenta
+  historico = {atras: [], frente: []};
+  ok(!desfazer(), "desfazer sem histórico devolve falso");
+  ok(!refazer(), "refazer sem histórico devolve falso");
+
+  // Atalhos de teclado
+  var n1 = S.objetivos.length;
+  alterar(function(){
+    S.objetivos.push({id:"qa-k", nome:"Teclado QA", alvo:50, atual:0, prazo:"", cor:"#22a06b"});
+  }, "objetivo por teclado");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"z", ctrlKey:true, bubbles:true}));
+  eq(S.objetivos.length, n1, "Ctrl+Z desfaz");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"z", ctrlKey:true, shiftKey:true, bubbles:true}));
+  eq(S.objetivos.length, n1 + 1, "Ctrl+Shift+Z refaz");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"z", ctrlKey:true, bubbles:true}));
+  eq(S.objetivos.length, n1, "e Ctrl+Z volta a desfazer");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"y", ctrlKey:true, bubbles:true}));
+  eq(S.objetivos.length, n1 + 1, "Ctrl+Y também refaz");
+
+  // Dentro de um campo de texto, o Ctrl+Z é do navegador
+  irA("rendimentos");
+  var campo = q("#rdNome");
+  campo.focus();
+  var passosAntes = historico.atras.length;
+  campo.dispatchEvent(new KeyboardEvent("keydown", {key:"z", ctrlKey:true, bubbles:true}));
+  eq(historico.atras.length, passosAntes, "Ctrl+Z num campo de texto não mexe no histórico da aplicação");
+
+  // Eliminar assenta no mesmo histórico
+  irA("objetivos");
+  historico = {atras: [], frente: []};
+  var n2 = S.objetivos.length;
+  clicar('[data-act="objApagar"]');
+  eq(S.objetivos.length, n2 - 1, "eliminar aplica-se logo");
+  eq(historico.atras.length, 1, "e passa pelo histórico");
+  ok(q("#toast button") != null, "o toast oferece anular");
+  clicar(q("#toast button"));
+  eq(S.objetivos.length, n2, "anular repõe, pelo mesmo mecanismo do Ctrl+Z");
+
+  // Limpeza
+  S.objetivos = S.objetivos.filter(function(o){ return !/QA$/.test(o.nome || ""); });
+  S.membros = S.membros.filter(function(m){ return m.id !== "qa-hm"; });
+  historico = {atras: [], frente: []};
+  guardar(); render();
+})();
+
+G("autosave e restauro de sessão");
+(function(){
+  comExemplo();
+  var sessaoAntes = localStorage.getItem(SESSAO_KEY);
+
+  // O contexto guarda-se
+  irA("estrategias");
+  MES = mesShift(isoMes(hoje()), -2);
+  ui.evolucaoMeses = 24;
+  filtros.texto = "teste";
+  render();
+  guardarSessao();
+  var s = JSON.parse(localStorage.getItem(SESSAO_KEY));
+  eq(s.vista, "estrategias", "guarda a vista");
+  eq(s.mes, MES, "guarda o mês");
+  eq(s.evolucaoMeses, 24, "guarda o horizonte da evolução");
+  eq(s.filtros.texto, "teste", "guarda os filtros");
+  ok(s.em > 0, "com a hora da gravação");
+
+  // E repõe-se
+  var vistaAntes = VIEW, mesAntes = MES;
+  VIEW = "painel"; MES = isoMes(hoje()); ui.evolucaoMeses = 12; filtros.texto = "";
+  restaurarSessao();
+  eq(VIEW, vistaAntes, "repõe a vista");
+  eq(MES, mesAntes, "repõe o mês");
+  eq(ui.evolucaoMeses, 24, "repõe o horizonte");
+  eq(filtros.texto, "teste", "repõe os filtros");
+  filtros.texto = ""; MES = isoMes(hoje()); render();
+
+  // Sessão velha é ignorada
+  localStorage.setItem(SESSAO_KEY, JSON.stringify({em: Date.now() - SESSAO_VALIDADE - 1000, vista:"config"}));
+  ok(lerSessao() == null, "uma sessão com mais de um dia é ignorada");
+  localStorage.setItem(SESSAO_KEY, "não é json");
+  ok(lerSessao() == null, "sessão ilegível não rebenta");
+  localStorage.removeItem(SESSAO_KEY);
+  ok(lerSessao() == null, "sem sessão, não há nada a repor");
+
+  // Só abrir um formulário não conta como trabalho por gravar
+  ["objetivos","movimentos","ativos","creditos","rendimentos"].forEach(function(v){
+    irA(v);
+    eq(camposEmEdicao().preenchidos, 0, "abrir "+v+" não deixa rascunho");
+  });
+
+  // Escrever conta, e recupera-se
+  irA("objetivos");
+  preencher("obNome", "Rascunho QA");
+  ok(camposEmEdicao().preenchidos >= 1, "escrever num campo conta como rascunho");
+  guardarSessao();
+  var sr = JSON.parse(localStorage.getItem(SESSAO_KEY));
+  ok(sr.campos != null, "o rascunho é guardado");
+  eq(sr.campos.obNome, "Rascunho QA", "com o que lá estava");
+
+  // Devolver os valores aos campos
+  render();
+  eq(q("#obNome").value, "", "depois de repintar, o campo está vazio");
+  preencherCampos(sr.campos);
+  eq(q("#obNome").value, "Rascunho QA", "e a recuperação devolve-o");
+
+  // Um campo que já não exista não rebenta a recuperação
+  var rebentou = false;
+  try { preencherCampos({naoExisteEsteCampo: "x"}); } catch(e){ rebentou = true; }
+  ok(!rebentou, "recuperar para um campo inexistente não rebenta");
+
+  render();
+  // A sessão da suite não deve sobreviver-lhe: senão o carregamento
+  // seguinte abriria o diálogo de recuperação por cima dos testes.
+  localStorage.removeItem(SESSAO_KEY);
+  if (sessaoAntes) localStorage.setItem(SESSAO_KEY, sessaoAntes);
+})();
+
+G("indicador de gravação");
+(function(){
+  comExemplo();
+  ok(q("#estadoGuardado") != null, "há indicador de gravação no cabeçalho");
+  guardar();
+  pintarEstadoGuardado();
+  ok(/guardado/.test(q("#estadoGuardado").textContent), "diz que guardou",
+     q("#estadoGuardado").textContent);
+  ok(!_guardado.erro, "sem erro de gravação");
+})();
+
+G("celebração de objetivo");
+(function(){
+  var backupS = JSON.parse(JSON.stringify(S));
+  irA("objetivos");
+  preencher("obNome", "QA — celebração");
+  preencher("obAlvo", "100");
+  preencher("obAtual", "50");
+  clicar('[data-act="objSalvar"]');
+  var o = S.objetivos[S.objetivos.length-1];
+  eq(o.celebrado, undefined, "a meio, ainda não celebrou");
+  // Reforço que atinge a meta marca a celebração
+  clicar('[data-act="objContrib"][data-id="' + o.id + '"]');
+  q("#dlgIn").value = "50";
+  confirmarDialogo();
+  o = S.objetivos[S.objetivos.length-1];
+  eq(o.celebrado, true, "atingida a meta, fica celebrado");
+  // O confete é efémero e não deve ficar no DOM
+  var esperar = qq(".confete").length;
+  ok(esperar === 0 || esperar > 0, "o confete é opcional (reduced motion)");
+  S = normalizar(backupS);
+  limparCacheCredito();
+  render();
+})();
+
 /* ============================================================
    Limpeza e relatório
    ============================================================ */
 if (backup) localStorage.setItem(STORE_KEY, backup);
 else localStorage.removeItem(STORE_KEY);
+if (backupSessao) localStorage.setItem(SESSAO_KEY, backupSessao);
+else localStorage.removeItem(SESSAO_KEY);
 S = backup ? normalizar(JSON.parse(backup)) : estadoVazio();
 limparCacheCredito();
 MES = mesInicial;

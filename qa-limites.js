@@ -614,24 +614,30 @@ G("diálogos");
   S = estadoVazio(); carregarExemplo(); MES = isoMes(hoje());
   irPara("objetivos");
 
-  // Escape fecha o diálogo
+  // Eliminar é imediato, com anulação em vez de diálogo
   var b = q('[data-act="objApagar"]');
   if (b){
+    var n0 = S.objetivos.length;
     b.click();
-    ok(q(".overlay") != null, "o diálogo abre");
-    document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
-    ok(q(".overlay") == null, "Escape fecha o diálogo");
-    eq(S.objetivos.length, 2, "e não elimina nada");
+    ok(q(".overlay") == null, "eliminar não abre diálogo");
+    eq(S.objetivos.length, n0 - 1, "elimina de imediato");
+    var anular = q("#toast button");
+    ok(anular != null, "há botão de anular no toast");
+    if (anular) anular.click();
+    eq(S.objetivos.length, n0, "anular repõe o objetivo");
+    ok(q("#toast button") == null, "o botão de anular desaparece depois de usado");
   }
 
-  // Clicar fora fecha
-  b = q('[data-act="objApagar"]');
-  if (b){
-    b.click();
-    var ov = q(".overlay");
-    ov.dispatchEvent(new MouseEvent("click", {bubbles:true}));
-    ok(q(".overlay") == null, "clicar fora fecha o diálogo");
-  }
+  // Escape e clicar fora fecham o diálogo de valor (pedirValor)
+  var o0 = S.objetivos[0];
+  q('[data-act="objContrib"][data-id="' + o0.id + '"]').click();
+  ok(q(".overlay") != null, "o diálogo de reforço abre");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+  ok(q(".overlay") == null, "Escape fecha o diálogo");
+  q('[data-act="objContrib"][data-id="' + o0.id + '"]').click();
+  var ov = q(".overlay");
+  ov.dispatchEvent(new MouseEvent("click", {bubbles:true}));
+  ok(q(".overlay") == null, "clicar fora fecha o diálogo");
 
   // Diálogo de valor: entrada inválida não corrompe
   var o = S.objetivos[0];

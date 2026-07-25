@@ -17,12 +17,51 @@ Cada nível abre para dentro sem se perder de vista: uma fonte de rendimento dec
 ## 🎯 O que faz
 
 ### Painel
-- **Indicadores do mês**: rendimento, despesa, saldo e taxa de poupança
+- **Precisa da sua atenção**: uma lista única, por urgência, do que os dados já dizem mas nunca foi dito num sítio só — limite ultrapassado ou perto, mês em défice, crédito com **revisão de taxa** à porta, taxa de esforço acima de 40%, objetivo fora de ritmo ou fora de prazo, liquidez abaixo de 3 meses, movimentos por categorizar, ativos com valor estimado há mais de um ano. Cada alerta leva ao sítio onde se resolve
+- **Indicadores do mês**: rendimento, despesa, saldo e taxa de poupança — cada um com a **variação face ao mês anterior** e um **traço de tendência** dos últimos 6 meses; o botão **⇄** compara com o mês homólogo do ano anterior. Os valores **interpolam** ao mudar de mês, em vez de saltarem
+- **Resumo narrado do mês fechado**: a maior despesa, a categoria que mais cresceu e a poupança face à média — gerado localmente
+- **Tesouraria a 12 meses**: a liquidez de hoje mais o saldo de cada mês, com os encargos anuais e semestrais no mês em que caem — mostra *quando* o dinheiro aperta, e assinala o ponto mais baixo
+- **Mapa do ano**: categorias em linhas, os 12 meses em colunas, a despesa em intensidade de cor. A sazonalidade — energia no inverno, férias no verão — é invisível na vista mensal e óbvia aqui
+- **Dica do próximo passo**: um cartão dispensável sugere o primeiro degrau do percurso ainda por dar (rendimentos → despesas fixas → ativos → limites → objetivos)
 - **Previsto vs. real**: compara o plano com os movimentos efetivos e mostra o desvio de cada linha
-- **Despesa por categoria**: gráfico de anel interativo — clique numa fatia para a isolar
+- **Despesa por categoria**: gráfico de anel interativo — clique numa fatia para **abrir o detalhe** dos movimentos dessa categoria ali mesmo
+- **Para onde vai o dinheiro**: diagrama de fluxo (Sankey) do rendimento bruto aos impostos, necessidades, desejos, poupança e sobra
 - **Regra 50 / 30 / 20**: repartição do rendimento entre necessidades, desejos e poupança
-- **Evolução**: barras de rendimento e despesa com linha de saldo, horizonte comutável entre 6, 12, 24 e 36 meses
+- **Evolução**: barras de rendimento e despesa com linha de saldo, horizonte comutável entre 6, 12, 24 e 36 meses — com **marcos** (🏦 aquisições, 💳 inícios de crédito, 🎯 prazos de objetivos) assinalados na linha do tempo
 - **Património líquido** e **simulador «e se…»** com deslizadores que recalculam ao vivo
+
+Nos **Movimentos**, um **calendário-mapa de calor** mostra a despesa de cada dia em intensidade de cor — os padrões saltam à vista.
+
+### Interface
+- **Desfazer e refazer (Ctrl+Z / Ctrl+Shift+Z)** — cada alteração aos dados guarda uma fotografia do estado anterior, até 40 passos. Os botões ↶ ↷ do cabeçalho dizem o que está prestes a desfazer-se; dentro de um campo de texto o Ctrl+Z continua a ser o do navegador, para não roubar o que se está a escrever. O botão «Anular» dos toasts de eliminação é um atalho para o mesmo mecanismo
+- **Autosave e restauro de sessão** — os dados gravam-se a cada alteração (com indicador discreto no cabeçalho e aviso se o armazenamento falhar), e o *contexto* é retomado ao voltar: a vista, o mês, os filtros, as secções e as fontes abertas. Se ficou um **formulário por gravar**, a aplicação pergunta se o quer recuperar — e só pergunta quando houve mesmo texto escrito, não por um seletor de cor ter valor
+- **Temas (Definições → Aparência)** — modo **automático/claro/escuro** e **oito paletas de cor**: Meia-noite (padrão), Oceano, Floresta, Pôr do sol, Ameixa, Grafite, **Areia** (bege quente, com superfícies e texto aquecidos) e **Pastel** (tons suaves rosados). Cada paleta redefine o acento e a temperatura das superfícies nos dois modos; as cores semânticas (verde positivo, vermelho negativo, âmbar de aviso) não mudam, para que os números se leiam sempre da mesma maneira. O botão ◐ do cabeçalho alterna o modo; a escolha persiste com os dados
+- **Densidade** — Confortável ou Compacta (mais linhas por ecrã), em Definições → Aparência
+- **Modo privacidade (👁)** — um clique no cabeçalho desfoca todos os valores, para mostrar o ecrã ou tirar capturas; os gráficos mantêm as formas
+- **Atalhos de teclado** — `g` + letra navega (g p painel, g r rendimentos…), `n` + letra cria (n m movimento, n a ativo…), `?` mostra a folha de atalhos
+- **Arrastar para reordenar** — categorias (Definições) e rubricas do plano têm pega ⠿; a primeira arrumação das rubricas fixa a ordem manual
+- **Ícones por categoria** — cada categoria pode ter um emoji (a semente já os traz: 🛒 Alimentação, 🏠 Habitação…), visível nas tabelas, seletores e no donut
+- **Importador de extratos (CSV)** — em Despesas → Movimentos: cola-se ou escolhe-se o ficheiro, a ferramenta deteta o separador e as colunas, converte datas e valores (rejeitando as impossíveis), **sugere a categoria** e ignora duplicados
+- **Regras de categorização** — «descrições com CONTINENTE → Alimentação», guardadas em Definições ou propostas ao categorizar em lote. Ganham à sugestão por semelhança, e fazem a segunda importação ser quase toda automática
+- **Deteção de recorrências** — uma despesa que aparece em três ou mais meses com valor semelhante é proposta como rubrica do plano, com um clique para a criar
+- **Seleção múltipla e ações em lote** — marque vários movimentos e atribua-lhes a mesma categoria (ou elimine-os) de uma vez; ao aplicar, oferece guardar o termo comum como regra
+- **Edição em linha** — clique duplo numa célula de descrição, categoria ou valor e edite ali; Enter grava, Escape desiste
+- **Navegação por teclado nas tabelas** — setas percorrem as linhas, Enter edita, Espaço seleciona, Delete elimina (com anulação)
+- **A paleta procura dados** — o Ctrl+K encontra movimentos, ativos, créditos, objetivos, fontes e categorias pelo nome, não só vistas
+- **Saúde dos dados** (Definições) — o que está por preencher ou por ligar: movimentos sem categoria, imóveis sem VPT, veículos sem IUC, créditos sem ativo, categorias sem limite
+- **Limites com ritmo** — a barra ganha uma marca de onde se devia estar hoje, e a leitura em palavras: «no ritmo · 16,40 €/dia» ou «excedeu 38 €»
+- **Cenários guardados** (Estratégias) — fotografe os parâmetros com um nome e compare «mudar de casa» com «comprar carro» na mesma tabela
+- **Arranque por perfil** — no ecrã vazio: *vivo sozinho · casal · família com filhos · com casa própria*. Semeia membros, despesas fixas típicas e limites, para ajustar (e com anulação imediata)
+- **Estados vazios ilustrados** — cada vista vazia mostra um mini-diagrama do que ali vai: uma fonte a decompor-se em componentes, uma prestação a dividir-se em juros, capital e seguros
+- **Relatório mensal** (Dados ▾) — uma folha desenhada para imprimir ou guardar em PDF: capa, indicadores, fluxo do dinheiro, desvios, despesa por categoria, património e objetivos
+- **Acessibilidade** — três tamanhos de texto e um modo de **alto contraste** em Definições → Aparência
+- **Visita guiada (🎓)** — um tutorial opcional de 14 passos que percorre todos os módulos, do painel às estratégias, destacando o elemento relevante de cada vista e explicando o que lá se faz. Começa no botão 🎓 do cabeçalho, no ecrã de boas-vindas, na paleta ou na primeira sugestão do painel; navega-se com as setas e sai-se com Esc. Sem dados, carrega o exemplo primeiro
+- **Paleta de comandos (Ctrl+K)** — saltar para qualquer vista ou disparar uma ação rápida (novo movimento, novo ativo, exportar, imprimir) sem tirar as mãos do teclado; a procura ignora acentos
+- **Eliminar com anulação** — apagar é imediato e o toast dá seis segundos para **Anular**; só o «Apagar tudo» mantém o diálogo de confirmação
+- **Validação junto ao campo** — os erros aparecem por baixo do próprio campo, não num aviso genérico
+- **Formulários faseados** — o formulário de ativo mostra só o essencial; o resto vive em «Mais opções», e os campos contextuais (VPT, IUC, arrendamento, cotação) só aparecem nas classes que os usam
+- **Telemóvel** — navegação inferior fixa com as quatro vistas principais e uma folha «Mais»; as tabelas de movimentos e ativos transformam-se em cartões nos ecrãs estreitos
+- **Micro-movimento discreto** — barras que enchem, anéis que se desenham, confete único quando um objetivo chega aos 100% — tudo desligado com `prefers-reduced-motion`
 
 ### Rendimentos
 
@@ -144,7 +183,7 @@ Para os ativos que rendem, três leituras lado a lado:
 - **Sobre capital próprio (cash-on-cash)** — fluxo de caixa efetivo sobre o capital próprio investido. Inclui a alavancagem: é maior quando o crédito é barato e menor quando é caro.
 
 ### Objetivos de poupança
-Metas com valor-alvo e prazo. Calcula o que falta, o **esforço mensal necessário** e se esse esforço cabe no saldo previsto.
+Metas com valor-alvo e prazo, cada uma com um **anel de progresso** e um **veredicto de ritmo** («No ritmo certo — reforce X €/mês × N meses» / «Apertado — não cabe no saldo previsto»). Calcula o que falta, o **esforço mensal necessário** e se esse esforço cabe no saldo previsto. Quando um objetivo chega aos 100%, há confete — uma vez só.
 
 ### Estratégias de poupança e investimento
 
@@ -399,7 +438,7 @@ Organização do código dentro do `<script>`:
 
 ### Testes
 
-Três suites, 10 505 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
+Três suites, 10 963 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
 
 ```js
 ["/qa.js","/qa-ui.js","/qa-limites.js"].reduce((p,src)=>p.then(()=>new Promise(r=>{
@@ -409,9 +448,9 @@ Três suites, 10 505 asserções, executadas dentro da própria aplicação. Par
 
 | Ficheiro | O que cobre | Asserções |
 | --- | --- | --- |
-| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização, TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), estratégias de investimento (IMT/selo na compra, regime fiscal por instrumento, simulador, esforço para a meta), projeções, migração, passe de cálculo, coerência do exemplo e do código | 3552 |
-| `qa-ui.js` | interações: cada vista, formulário, validação, deslizador, ordenação, gráfico, calculadoras de prestações, subcategoria das prestações, estratégias e a sua execução no orçamento, explicador, diálogo, exportação | 438 |
-| `qa-limites.js` | casos adversos: valores absurdos, referências quebradas, fronteiras temporais, volume, identidades contabilísticas | 6515 |
+| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização, TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), estratégias de investimento (IMT/selo na compra, regime fiscal por instrumento, simulador, esforço para a meta), projeções, migração, passe de cálculo (plano e movimentos), coerência do exemplo e do código | 3706 |
+| `qa-ui.js` | interações: cada vista, formulário, validação em linha, deslizador, ordenação, gráfico, calculadoras de prestações, estratégias e a sua execução no orçamento, paleta de comandos e procura de dados, painel de atenção, saúde dos dados, regras e recorrências, ritmo dos limites, mapa anual, tesouraria, cenários, seleção em lote, edição em linha, navegação por teclado, arranque por perfil, estados vazios, acessibilidade, relatório, desfazer e refazer, autosave e restauro de sessão, eliminação com anulação, navegação móvel, objetivos, visita guiada, temas, Sankey, calendário de calor, importador CSV, explicador, diálogo, exportação | 738 |
+| `qa-limites.js` | casos adversos: valores absurdos, referências quebradas, fronteiras temporais, volume, identidades contabilísticas | 6519 |
 
 As suites repõem o estado do utilizador no fim e não deixam rasto. Cada uma reporta em `window.__QA`, `window.__QAUI` e `window.__QALIM`.
 
@@ -445,7 +484,9 @@ Os valores dos gráficos têm prioridade sobre a prosa, e continuam a funcionar 
 
 Uma repintura chama `planoMes` uma vez por cada mês do gráfico de evolução — doze vezes — e cada uma dessas chamadas recalculava a fiscalidade de todas as fontes, que não depende do mês. No painel isso dava 42 cálculos fiscais idênticos por render; na vista de Ativos, 417 avaliações do valor dos ativos.
 
-A solução é uma cache com **âmbito de passagem**: `render()` e os produtores dos deslizadores abrem uma passagem, e dentro dela `planoMes`, `fiscalRendimento` e `valorAtivo` memorizam. Fora de uma passagem não há cache nenhuma — o estado pode ter mudado entretanto, e devolver um valor guardado seria mentir.
+A solução é uma cache com **âmbito de passagem**: `render()` e os produtores dos deslizadores abrem uma passagem, e dentro dela `planoMes`, `realMes`, `fiscalRendimento` e `valorAtivo` memorizam. Fora de uma passagem não há cache nenhuma — o estado pode ter mudado entretanto, e devolver um valor guardado seria mentir.
+
+O mesmo problema voltou quando o painel ganhou a tesouraria a 12 meses e o mapa do ano: `realMes` ficara de fora da passagem e varria a lista inteira de movimentos a cada chamada. O painel pede-o **59 vezes para 24 meses distintos** — 35 varreduras redundantes por repintura, que a cache eliminou (repintura 1,5× mais rápida com 5000 movimentos).
 
 É por isso que a passagem é aberta e fechada explicitamente, em vez de invalidada por eventos: durante uma repintura síncrona o estado não pode mudar, o que torna a correção demonstrável em vez de esperada. Resultado: 42 cálculos fiscais passam a 6, e 417 avaliações de valor a 4.
 
