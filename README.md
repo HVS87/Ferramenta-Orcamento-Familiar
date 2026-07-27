@@ -23,7 +23,7 @@ O painel **começa curto — cinco cartões** — e o resto liga-se em *Definiç
 - **Precisa da sua atenção**: uma lista única, por urgência, do que os dados já dizem mas nunca foi dito num sítio só — limite ultrapassado ou perto, mês em défice, crédito com **revisão de taxa** à porta, taxa de esforço acima de 40%, objetivo fora de ritmo ou fora de prazo, liquidez abaixo de 3 meses, movimentos por categorizar, ativos com valor estimado há mais de um ano. Cada alerta leva ao sítio onde se resolve
 - **Indicadores do mês**: rendimento, despesa, saldo e taxa de poupança — cada um com a **variação face ao mês anterior** e um **traço de tendência** dos últimos 6 meses; o botão **⇄** compara com o mês homólogo do ano anterior. Os valores **interpolam** ao mudar de mês, em vez de saltarem
 - **Resumo narrado do mês fechado**: a maior despesa, a categoria que mais cresceu e a poupança face à média — gerado localmente
-- **Tesouraria a 12 meses**: a liquidez de hoje mais o saldo de cada mês, com os encargos anuais e semestrais no mês em que caem — mostra *quando* o dinheiro aperta, e assinala o ponto mais baixo
+- **Tesouraria a 12 meses**: a liquidez de hoje mais o saldo de cada mês, com os encargos anuais e semestrais no mês em que caem — mostra *quando* o dinheiro aperta, e assinala o ponto mais baixo. As **compras planeadas** já marcadas aparecem como um losango no mês em que estão previstas
 - **Mapa do ano**: categorias em linhas, os 12 meses em colunas, a despesa em intensidade de cor. A sazonalidade — energia no inverno, férias no verão — é invisível na vista mensal e óbvia aqui
 - **Dica do próximo passo**: um cartão dispensável sugere o primeiro degrau do percurso ainda por dar (rendimentos → despesas fixas → ativos → limites → objetivos)
 - **Previsto vs. real**: compara o plano com os movimentos efetivos e mostra o desvio de cada linha
@@ -32,7 +32,7 @@ O painel **começa curto — cinco cartões** — e o resto liga-se em *Definiç
 - **Regra 50 / 30 / 20**: repartição do rendimento entre necessidades, desejos e poupança
 - **Evolução**: barras de rendimento e despesa com linha de saldo, horizonte comutável entre 6, 12, 24 e 36 meses — com **marcos** (🏦 aquisições, 💳 inícios de crédito, 🎯 prazos de objetivos) assinalados na linha do tempo
 - **Comparar dois meses** lado a lado, categoria a categoria, com a coluna de diferenças
-- **Posso pagar isto?** — escreve-se um valor e a ferramenta responde com o que sabe: se cabe na liquidez, o que faz ao saldo do mês, que objetivos atrasa e o que já está marcado para sair
+- **Posso pagar isto?** — escreve-se um valor e a ferramenta responde com o que sabe: se cabe na liquidez, o que faz ao saldo do mês, que objetivos atrasa e o que já está marcado para sair. Se a resposta for «agora não», leva o valor para **Planear despesa**, que responde à pergunta seguinte: *quando* cabe
 - **Património líquido** e **simulador «e se…»** com deslizadores que recalculam ao vivo
 
 Clicar num indicador (rendimento, despesa, saldo, património) abre **a conta por trás do número** — as parcelas com que foi feito, este mês. No cabeçalho, uma **fita de meses** mostra o saldo de cada um em barras clicáveis, e no gráfico de evolução **arrasta-se para ampliar** um período.
@@ -66,7 +66,7 @@ Nos **Limites**, a **mesada diária** reparte o que resta pelos dias que faltam,
 - **Saúde dos dados** (Definições) — o que está por preencher ou por ligar: movimentos sem categoria, imóveis sem VPT, veículos sem IUC, créditos sem ativo, categorias sem limite
 - **Limites com ritmo** — a barra ganha uma marca de onde se devia estar hoje, e a leitura em palavras: «no ritmo · 16,40 €/dia» ou «excedeu 38 €»
 - **Cenários guardados** (Estratégias) — fotografe os parâmetros com um nome e compare «mudar de casa» com «comprar carro» na mesma tabela
-- **Arranque por perfil** — no ecrã vazio: *vivo sozinho · casal · família com filhos · com casa própria*. Semeia membros, despesas fixas típicas e limites, para ajustar (e com anulação imediata)
+- **Arranque por perfil** — no ecrã vazio, duas escolhas independentes: quem vive em casa (*vivo sozinho · casal · família com filhos*) e a habitação (*a arrendar · com casa própria*, esta com *paga* ou *com empréstimo*). A prévia diz quantos membros e que despesas vão nascer; semeia membros, despesas fixas típicas e limites, para ajustar (e com anulação imediata)
 - **Estados vazios ilustrados** — cada vista vazia mostra um mini-diagrama do que ali vai: uma fonte a decompor-se em componentes, uma prestação a dividir-se em juros, capital e seguros
 - **Relatório mensal** (Dados ▾) — uma folha desenhada para imprimir ou guardar em PDF: capa, indicadores, fluxo do dinheiro, desvios, despesa por categoria, património e objetivos
 - **Acessibilidade** — três tamanhos de texto e um modo de **alto contraste** em Definições → Aparência
@@ -75,8 +75,21 @@ Nos **Limites**, a **mesada diária** reparte o que resta pelos dias que faltam,
 - **Eliminar com anulação** — apagar é imediato e o toast dá seis segundos para **Anular**; só o «Apagar tudo» mantém o diálogo de confirmação
 - **Validação junto ao campo** — os erros aparecem por baixo do próprio campo, não num aviso genérico
 - **Formulários faseados** — o formulário de ativo mostra só o essencial; o resto vive em «Mais opções», e os campos contextuais (VPT, IUC, arrendamento, cotação) só aparecem nas classes que os usam
-- **Telemóvel** — navegação inferior fixa com as quatro vistas principais e uma folha «Mais»; as tabelas de movimentos e ativos transformam-se em cartões nos ecrãs estreitos
 - **Micro-movimento discreto** — barras que enchem, anéis que se desenham, confete único quando um objetivo chega aos 100% — tudo desligado com `prefers-reduced-motion`
+
+#### No telemóvel
+
+Tudo o que existe no computador existe no telemóvel: muda a forma de lá chegar, não o que se pode fazer. Três interações dependiam de rato — o duplo clique, o *hover* e o arrasto HTML5 — e cada uma ganhou um caminho paralelo, sem perder o original.
+
+- **Alvos de 44 px** em toda a interface quando o ponteiro é grosso, ou o ecrã estreito: botões, campos, caixas de seleção e cabeçalhos de tabela. Eram 123 de 132 abaixo de 40 px
+- **Cabeçalho que recolhe ao descer** e volta ao subir, devolvendo 190 px de um ecrã de 812. No topo, ou com um diálogo aberto, fica sempre visível
+- **Ações secundárias numa folha (⋯)** — tema, explicadores, privacidade, modo essencial, visita e relatório saem do cabeçalho, que passa de 17 botões visíveis a 6
+- **Navegação inferior fixa** com as quatro vistas principais e uma folha «Mais»
+- **Fita de meses em toda a largura**, tocável, no lugar das setas ‹ ›; e **deslizar na horizontal** muda de mês
+- **Toque simples edita** uma célula da tabela — o duplo toque está tomado pelo zoom do navegador; com rato mantém-se o duplo clique
+- **Toque mostra o explicador**: sem *hover*, 87 explicadores ficariam inalcançáveis
+- **Botões ↑ ↓ para reordenar** categorias, rubricas e cartões do painel, porque os navegadores móveis não disparam o arrasto HTML5. Com rato ficam escondidos, que aí a pega ⠿ é melhor
+- **Tabelas em cartões** nos ecrãs estreitos, com um **seletor de ordenação** que devolve o que o cabeçalho ordenável fazia
 
 ### Rendimentos
 
@@ -157,9 +170,30 @@ As calculadoras **preenchem o campo sem gravar** — quem decide se o número se
 
 ### Despesas
 
-Um separador com três secções: **Despesas fixas** (rubricas com qualquer periodicidade, convertidas para o equivalente mensal), **Movimentos** (o que entrou e saiu, com pesquisa e filtros) e **Limites** (teto por categoria com barra de utilização).
+Um separador com quatro secções: **Despesas fixas** (rubricas com qualquer periodicidade, convertidas para o equivalente mensal), **Movimentos** (o que entrou e saiu, com pesquisa e filtros), **Limites** (teto por categoria com barra de utilização) e **Planear** (as compras grandes que ainda podem escolher a data).
 
 O botão **Lançar plano deste mês** cria os movimentos já decompostos — juros, amortização, seguros, encargos de cada ativo.
+
+#### Planear despesa
+
+Um eletrodoméstico, um portátil, mobília, uma mota, um carro: despesas com peso que, ao contrário de uma avaria, **podem escolher quando acontecem**. A pergunta deixa de ser «posso pagar isto?» e passa a ser **«quando é que isto cabe melhor?»**.
+
+Indica-se a verba estimada — há exemplos com ordens de grandeza típicas, para ajustar — e um horizonte de **3, 6, 12 ou 24 meses**. A ferramenta simula a compra em cada mês desse horizonte e responde **por trimestre**:
+
+- A **folga** de um mês não é o saldo desse mês: é o **mínimo da tesouraria projetada desse mês em diante**, já com a compra feita. Um mês bom seguido de um dezembro apertado não é um mês bom.
+- Cada trimestre mostra o seu melhor mês, a folga que sobra e uma cor: **verde** (sobra mais de três meses de despesa), **âmbar** (cabe, mas deixa a reserva curta) e **vermelho** (não cabe).
+- O veredicto vem em palavras: *«Melhor altura: junho de 2027 — depois da compra ficam 8 191,80 € (3,3 meses de despesa)»*.
+- As compras já marcadas entram na base de cálculo das seguintes, para o mesmo dinheiro não ser gasto duas vezes.
+
+Depois da decisão, três atalhos, cada um a reaproveitar o que já existe em vez de duplicar:
+
+| Ação | O que faz |
+| --- | --- |
+| **Marcar o mês** | A compra passa a pesar na **tesouraria a 12 meses**, marcada com um losango, e no mês marcado surge um aviso no **painel de atenção** |
+| **Reservar verba** | Cria um **objetivo de poupança** com a verba e o prazo — o progresso, os reforços e o ritmo vivem nos Objetivos, como qualquer meta. Editar o valor da compra arrasta a meta; remarcar a data arrasta o prazo |
+| **Registar a compra** | Lança o movimento com a categoria e o valor, arruma o objetivo de reserva e passa a compra às realizadas (anulável com Ctrl+Z) |
+
+Para esperas de um ano ou mais, **«Onde guardar a reserva →»** abre as Estratégias já afinadas para esta meta — deixar a verba a render enquanto se espera paga parte da compra. E o cartão **«Posso pagar isto?»** do painel oferece o caminho inverso: se a resposta foi «agora não», leva o valor direto para aqui.
 
 ### Ativos
 
@@ -441,6 +475,7 @@ Organização do código dentro do `<script>`:
 | Estado inicial | categorias-semente e estrutura de dados |
 | Persistência | `guardar` / `carregar` / `normalizar` |
 | Consultas | `planoMes`, `realMes`, `porGrupo` |
+| Planeamento | `tesourariaProjetada`, `eventosPlaneados`, `analisarPlaneada`, `veredictoPlaneada`, `reservaMensalPlaneada` |
 | Fiscalidade | `fiscalRendimento`, `fiscalTotal`, `impostoAtivo`, `beneficioPPR`, `isencaoAlimentacao` |
 | Crédito | `tabelaCredito`, `parcelaMes`, `saldoDevedorMes`, `amortizacaoAnual`, `taxaCorrente` |
 | Retorno | `tir`, `vpl`, `fluxosCaixa`, `retornoObtido`, `retornoLiquido` |
@@ -453,21 +488,24 @@ Organização do código dentro do `<script>`:
 
 ### Testes
 
-Três suites, 11 009 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
+Quatro suites, 15 004 asserções, executadas dentro da própria aplicação. Para as correr, abra a app e cole na consola:
 
 ```js
-["/qa.js","/qa-ui.js","/qa-limites.js"].reduce((p,src)=>p.then(()=>new Promise(r=>{
+["/qa.js","/qa-ui.js","/qa-limites.js","/qa-fuzz.js"].reduce((p,src)=>p.then(()=>new Promise(r=>{
   const s=document.createElement("script"); s.src=src+"?"+Date.now(); s.onload=r; document.head.appendChild(s);
-})), Promise.resolve()).then(()=>console.log(__QA,__QAUI,__QALIM));
+})), Promise.resolve()).then(()=>console.log(__QA,__QAUI,__QALIM,__QAFUZZ));
 ```
 
 | Ficheiro | O que cobre | Asserções |
 | --- | --- | --- |
-| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização (incluindo reforço e ordem de amortização), TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), estratégias de investimento (IMT/selo na compra, regime fiscal por instrumento, simulador, esforço para a meta), projeções, migração, passe de cálculo (plano e movimentos), coerência do exemplo e do código | 3759 |
-| `qa-ui.js` | interações: cada vista, formulário, validação em linha, deslizador, ordenação, gráfico, calculadoras de prestações, estratégias e a sua execução no orçamento, paleta de comandos e procura de dados, painel de atenção, saúde dos dados, regras e recorrências, ritmo dos limites, mapa anual, tesouraria, cenários, seleção em lote, edição em linha, navegação por teclado, arranque por perfil, estados vazios, acessibilidade, relatório, desfazer e refazer, autosave e restauro de sessão, eliminação com anulação, navegação móvel, objetivos, visita guiada, temas, Sankey, calendário de calor, importador CSV, painel personalizável, fita de meses, comparação de meses, amortização, «posso pagar isto?», duplicar, copiar mês, expressões nos campos, minigráficos, derivação dos números, explicador, diálogo, exportação | 731 |
-| `qa-limites.js` | casos adversos: valores absurdos, referências quebradas, fronteiras temporais, volume, identidades contabilísticas | 6519 |
+| `qa.js` | cálculo puro: parsing, aritmética de meses, amortização (incluindo reforço e ordem de amortização), TIR, tabelas de retenção, fiscalidade, prestações sociais (parental, risco, abono, majorações <36 meses, deficiência, pré-natal, parto múltiplo, prematuridade), estratégias de investimento (IMT/selo na compra, regime fiscal por instrumento, simulador, esforço para a meta), projeções, migração, passe de cálculo (plano e movimentos), planeamento de compras grandes (folga por trimestre, melhor altura), coerência do exemplo e do código | 3924 |
+| `qa-ui.js` | interações: cada vista, formulário, validação em linha, deslizador, ordenação, gráfico, calculadoras de prestações, estratégias e a sua execução no orçamento, paleta de comandos e procura de dados, painel de atenção, saúde dos dados, regras e recorrências, ritmo dos limites, mapa anual, tesouraria, cenários, seleção em lote, edição em linha, navegação por teclado, arranque por perfil, estados vazios, acessibilidade, relatório, desfazer e refazer, autosave e restauro de sessão, eliminação com anulação, navegação móvel, objetivos, visita guiada, temas, Sankey, calendário de calor, importador CSV, painel personalizável, fita de meses, comparação de meses, amortização, «posso pagar isto?», duplicar, copiar mês, expressões nos campos, minigráficos, derivação dos números, toque (folha de ações, reordenar por botões, ordenação em modo cartão), planear despesa (analisar, marcar, reservar, realizar, anular), explicador, diálogo, exportação | 867 |
+| `qa-limites.js` | casos adversos: valores absurdos, referências quebradas, fronteiras temporais, compras planeadas com datas impossíveis, volume, identidades contabilísticas | 6604 |
+| `qa-fuzz.js` | estados aleatórios: 58 agregados inteiros gerados ao acaso (membros, rendimentos, rubricas, movimentos, ativos, créditos, objetivos e compras planeadas, com valores hostis à mistura) mais um **macaco** que dá 45 cliques ao acaso sobre 8 desses agregados, verificando as invariantes a cada passo | 3609 |
 
-As suites repõem o estado do utilizador no fim e não deixam rasto. Cada uma reporta em `window.__QA`, `window.__QAUI` e `window.__QALIM`.
+As suites repõem o estado do utilizador — e a sessão — no fim, e não deixam rasto: guardam o que está *em disco* (não só o que está em memória), cancelam as gravações adiadas que a última repintura agendou, e devolvem o `localStorage` byte a byte como o encontraram. Cada uma reporta em `window.__QA`, `window.__QAUI`, `window.__QALIM` e `window.__QAFUZZ`.
+
+O fuzz é **determinístico**: cada agregado tem uma semente, e uma falha repete-se dando a mesma semente. É a única suite que testa aquilo em que ninguém pensou — as outras testam casos escolhidos, e por isso testam o que o autor já imaginou.
 
 O que as suites verificam de mais útil não são os casos felizes, mas as **invariantes**:
 
@@ -477,7 +515,8 @@ O que as suites verificam de mais útil não são os casos felizes, mas as **inv
 - o bruto de cada fonte é sempre o líquido mais a carga fiscal;
 - a retenção nunca desce quando a remuneração sobe, nunca excede a remuneração, e nunca fica negativa por muitos dependentes — em todas as 33 tabelas;
 - ganhar mais nunca deixa ninguém com menos líquido;
-- cada escalão publicado bate com a taxa efetiva que o ficheiro oficial declara.
+- cada escalão publicado bate com a taxa efetiva que o ficheiro oficial declara;
+- **seja qual for o agregado** — e o fuzz gera-os aos milhares — o saldo é rendimento menos despesa, o balanço fecha, a tesouraria acumula mês a mês, nenhum número publicado é `NaN` ou infinito, e nenhuma vista deixa escapar `NaN` ou `undefined` para o ecrã.
 
 É por aí que os erros aparecem. Dos bugs encontrados até hoje, os mais graves — ativos contados duas vezes no balanço, cache de crédito a ignorar o mês — vieram de invariantes, não de testar funcionalidades uma a uma.
 

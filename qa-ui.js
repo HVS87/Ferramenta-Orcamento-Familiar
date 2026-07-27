@@ -1332,6 +1332,21 @@ G("injeção de HTML");
   clicar('[data-act="patApagar"][data-id="' + a.id + '"]');
   confirmarDialogo();
   ok(!window.__xss, "nem depois de eliminar");
+
+  // Compras planeadas: o nome atravessa cartão, faixa e tabela das realizadas
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="planear"]');
+  preencher("plNome", mau);
+  preencher("plValor", "900");
+  clicar('[data-act="planSalvar"]');
+  var pl = S.planeadas[S.planeadas.length-1];
+  ok(pl.nome === mau, "compra planeada: guarda tal e qual");
+  ok(!window.__xss, "compra planeada: não executa");
+  ok(q("#app img") == null, "compra planeada: não injeta elementos");
+  ok(texto().indexOf("<img") >= 0, "compra planeada: aparece como texto literal");
+  clicar('[data-act="planRealizar"][data-id="' + pl.id + '"]');
+  ok(!window.__xss, "nem ao passar para as realizadas");
+  ok(q("#app img") == null, "e a tabela das realizadas também escapa");
 })();
 
 G("persistência");
@@ -1904,6 +1919,174 @@ G("ritmo, mapa anual e tesouraria");
   ok(/Tesouraria a 12 meses/.test(texto()), "e mostra-se no painel");
 })();
 
+G("planear despesa");
+(function(){
+  comExemplo();
+  S.planeadas = [];
+  irA("despesas");
+  var abas = qq('[data-act="secDespesa"]').map(function(b){ return b.textContent.trim(); });
+  ok(abas.indexOf("Planear") >= 0, "as despesas ganham a secção Planear", abas.join(" | "));
+  clicar('[data-act="secDespesa"][data-v="planear"]');
+  eq(ui.secaoDespesa, "planear", "e abre-se");
+  ok(q("#plNome") != null, "com o formulário da compra");
+  eq(qq('[data-act="planPreset"]').length, PRESETS_PLANEIO.length, "e os exemplos de compra");
+  ok(/Nada planeado ainda/.test(texto()), "o estado vazio explica-se");
+
+  // Um exemplo preenche sem gravar
+  clicar('[data-act="planPreset"]', 7);   // carro usado
+  eq(q("#plNome").value, PRESETS_PLANEIO[7].nome, "o exemplo preenche a designação");
+  eq(parseNum(q("#plValor").value), PRESETS_PLANEIO[7].valor, "e o valor típico");
+  ok(q("#plCat").value !== "", "e escolhe uma categoria");
+  eq(S.planeadas.length, 0, "sem gravar nada");
+
+  // Validação
+  preencher("plNome", "");
+  clicar('[data-act="planSalvar"]');
+  eq(S.planeadas.length, 0, "sem designação não guarda");
+  ok(q("#plNome").classList.contains("invalido"), "e assinala o campo");
+  ok(/comprar/i.test((q(".fielderr") || {}).textContent || ""), "com a razão à vista");
+  preencher("plNome", "Máquina de lavar");
+  preencher("plValor", "0");
+  clicar('[data-act="planSalvar"]');
+  eq(S.planeadas.length, 0, "sem verba também não");
+
+  // Guardar e analisar
+  preencher("plValor", "600");
+  escolher("plHorizonte", "12 meses");
+  clicar('[data-act="planSalvar"]');
+  eq(S.planeadas.length, 1, "com nome e verba, guarda");
+  var p = S.planeadas[0];
+  eq(p.nome, "Máquina de lavar", "com a designação escrita");
+  eq(p.valor, 600, "e a verba");
+  eq(p.horizonte, 12, "e o horizonte");
+  eq(p.mes, "", "por marcar");
+  eq(p.feitaEm, "", "e por realizar");
+  ok(q(".planTri") != null, "aparece a faixa de trimestres");
+  eq(qq(".planTri button").length, 4, "com um bloco por trimestre");
+  ok(/Máquina de lavar/.test(texto()), "e o cartão da compra");
+
+  // Horizonte: 24 meses dá oito trimestres
+  clicar('[data-act="planHorizonte"][data-v="24"]');
+  eq(S.planeadas[0].horizonte, 24, "o horizonte muda no cartão");
+  eq(qq(".planTri button").length, 8, "e a faixa acompanha");
+  clicar('[data-act="planHorizonte"][data-v="12"]');
+  eq(qq(".planTri button").length, 4, "e volta atrás");
+
+  // Marcar um mês
+  var alvo = qq('.planTri [data-act="planMarcar"]')[1];
+  var mesAlvo = alvo.dataset.mes;
+  alvo.click();
+  eq(S.planeadas[0].mes, mesAlvo, "tocar num trimestre marca o seu melhor mês");
+  eq(qq('.planTri [aria-pressed="true"]').length, 1, "e a célula fica assinalada");
+  ok(/Marcada para/.test(texto()), "o cartão di-lo por palavras");
+  var ev = eventosPlaneados();
+  eq(ev.length, 1, "a compra passa a contar na tesouraria");
+  eq(ev[0].mes, mesAlvo, "no mês marcado");
+  var comCompra = tesourariaProjetada(12).filter(function(s){ return s.compras > 0; });
+  eq(comCompra.length, 1, "e a projeção vê-a");
+  eq(comCompra[0].compras, 600, "com o valor certo");
+
+  // Desmarcar no mesmo sítio
+  qq('.planTri [aria-pressed="true"]')[0].click();
+  eq(S.planeadas[0].mes, "", "tocar de novo desmarca");
+  eq(eventosPlaneados().length, 0, "e sai da tesouraria");
+  alvo = qq('.planTri [data-act="planMarcar"]')[1];
+  mesAlvo = alvo.dataset.mes;
+  alvo.click();
+
+  // Reservar verba: nasce um objetivo ligado
+  var nObj = S.objetivos.length;
+  clicar('[data-act="planReservar"]');
+  eq(S.objetivos.length, nObj + 1, "reservar verba cria um objetivo");
+  var obj = S.objetivos.filter(function(o){ return o.id === S.planeadas[0].objetivoId; })[0];
+  ok(obj != null, "e a compra guarda a ligação");
+  eq(obj.alvo, 600, "com a verba por meta");
+  eq(obj.prazo, mesAlvo + "-01", "e o prazo do mês marcado");
+  ok(/Reserva/.test(obj.nome), "com um nome que se percebe", obj.nome);
+  eq(qq('[data-act="planReservar"]').length, 0, "e o botão desaparece, que já está feito");
+  ok(q("svg.anel") != null, "o progresso da reserva mostra-se num anel");
+
+  // Editar o valor arrasta a meta da reserva
+  clicar('[data-act="planEditar"]');
+  eq(editando.plan, S.planeadas[0].id, "editar abre a compra no formulário");
+  preencher("plValor", "800");
+  clicar('[data-act="planSalvar"]');
+  eq(S.planeadas[0].valor, 800, "o valor muda");
+  eq(S.objetivos.filter(function(o){ return o.id === S.planeadas[0].objetivoId; })[0].alvo, 800,
+     "e a meta da reserva acompanha-o");
+
+  // Remarcar arrasta o prazo
+  var outro = qq('.planTri [data-act="planMarcar"]')[3];
+  var mesOutro = outro.dataset.mes;
+  outro.click();
+  eq(S.planeadas[0].mes, mesOutro, "remarcar muda o mês");
+  eq(S.objetivos.filter(function(o){ return o.id === S.planeadas[0].objetivoId; })[0].prazo,
+     mesOutro + "-01", "e o prazo da reserva vai atrás");
+
+  // Alerta quando chega o mês marcado
+  S.planeadas[0].mes = MES;
+  var al = alertas().filter(function(a){ return a.vista === "planear"; });
+  eq(al.length, 1, "no mês marcado há um aviso no painel de atenção");
+  ok(/Máquina de lavar/.test(al[0].titulo), "com o nome da compra");
+
+  // Registar a compra
+  var nMov = S.movimentos.length, idObj = S.planeadas[0].objetivoId;
+  clicar('[data-act="planRealizar"]');
+  eq(S.movimentos.length, nMov + 1, "registar a compra lança um movimento");
+  var mv = S.movimentos[S.movimentos.length - 1];
+  eq(mv.descricao, "Máquina de lavar", "com a descrição da compra");
+  eq(mv.valor, 800, "e o valor");
+  eq(mv.tipo, "despesa", "como despesa");
+  eq(mv.categoriaId, S.planeadas[0].categoriaId, "na categoria escolhida");
+  eq(mv.data, isoDia(hoje()), "com a data de hoje");
+  ok(S.planeadas[0].feitaEm !== "", "a compra passa a realizada");
+  eq(S.objetivos.filter(function(o){ return o.id === idObj; }).length, 0, "e a reserva é arrumada");
+  eq(eventosPlaneados().length, 0, "uma compra feita já não pesa no futuro");
+  ok(/Já realizadas/.test(texto()), "e passa para a tabela das realizadas");
+  eq(qq('[data-act="planMarcar"]').length, 0, "sem faixa de trimestres, que já não há decisão");
+
+  // Desfazer devolve tudo
+  clicar('[data-act="desfazer"]');
+  eq(S.movimentos.length, nMov, "desfazer retira o movimento");
+  eq(S.planeadas[0].feitaEm, "", "e a compra volta a estar por fazer");
+  eq(S.objetivos.filter(function(o){ return o.id === idObj; }).length, 1, "com a reserva de volta");
+
+  // Ver o movimento da compra realizada
+  clicar('[data-act="planRealizar"]');
+  clicar('[data-act="planVerMov"]');
+  eq(ui.secaoDespesa, "movimentos", "«ver movimento» abre os movimentos");
+  eq(filtros.texto, "Máquina de lavar", "filtrados pela compra");
+  filtros.texto = "";
+
+  // Apagar, com anulação
+  ACOES.ir({dataset:{view:"planear"}});
+  var n = S.planeadas.length;
+  clicar('[data-act="planApagar"]');
+  eq(S.planeadas.length, n - 1, "apagar elimina a compra");
+  clicar('[data-act="desfazer"]');
+  eq(S.planeadas.length, n, "e a anulação devolve-a");
+
+  // A ponte a partir do «Posso pagar isto?»
+  irA("painel");
+  mostrarCartoes(["podePagar"]);
+  preencher("cpValorCompra", "2500");
+  ok(q('[data-act="planDaCompra"]') != null, "o «posso pagar isto?» oferece planear a compra");
+  clicar('[data-act="planDaCompra"]');
+  eq(VIEW, "despesas", "e leva às despesas");
+  eq(ui.secaoDespesa, "planear", "na secção Planear");
+  eq(parseNum(q("#plValor").value), 2500, "com o valor já lá");
+  render();
+  eq(q("#plValor").value, "", "e não o repete na repintura seguinte");
+
+  // A procura encontra compras planeadas
+  var achados = filtrarComandos("lavar").filter(function(c){ return c.tipo === "compra planeada"; });
+  ok(achados.length >= 1, "a paleta encontra a compra pelo nome");
+
+  // Um estado sem compras não estorva o resto
+  S.planeadas = [];
+  semErro(function(){ render(); tesourariaProjetada(12); alertas(); }, "sem compras planeadas nada rebenta");
+})();
+
 G("cenários guardados");
 (function(){
   comExemplo();
@@ -2042,17 +2225,53 @@ G("arranque por perfil e estados vazios");
   localStorage.removeItem(STORE_KEY);
   S = estadoVazio(); MES = isoMes(hoje()); render();
 
+  ui.perfil = {agregado:null, habitacao:"arrendada", regime:"credito"};
   irA("painel");
-  eq(qq('[data-act="perfilAplicar"]').length, Object.keys(PERFIS).length, "o ecrã vazio oferece os perfis");
+  eq(qq('[data-act="perfilAgregado"]').length, Object.keys(PERFIS_AGREGADO).length,
+     "o ecrã vazio oferece os agregados");
+  eq(qq('[data-act="perfilHabitacao"]').length, Object.keys(PERFIS_HABITACAO).length,
+     "e a habitação à parte, porque é independente do agregado");
+  ok(q('[data-act="perfilAplicar"]') == null, "sem agregado escolhido não há botão de aplicar");
 
-  ok(aplicarPerfil("casal"), "aplicar um perfil funciona");
+  // A habitação é ortogonal: qualquer agregado combina com qualquer casa
+  clicar('[data-act="perfilAgregado"][data-k="sozinho"]');
+  eq(ui.perfil.agregado, "sozinho", "escolher o agregado guarda-o");
+  ok(q('[data-act="perfilAplicar"]') != null, "e faz aparecer o botão de começar");
+  eq(qq('[data-act="perfilRegime"]').length, 0, "a arrendar não há regime a escolher");
+  clicar('[data-act="perfilHabitacao"][data-k="propria"]');
+  eq(qq('[data-act="perfilRegime"]').length, 2, "casa própria abre paga ou com empréstimo");
+
+  // As rubricas de habitação dependem da casa, e o valor do agregado
+  var soCred = rubricasHabitacao("sozinho", "propria", "credito").map(function(r){ return r[0]; });
+  ok(soCred.indexOf("Prestação do crédito") >= 0, "com empréstimo traz a prestação");
+  var soPaga = rubricasHabitacao("sozinho", "propria", "paga").map(function(r){ return r[0]; });
+  ok(soPaga.indexOf("Prestação do crédito") < 0, "paga não traz prestação nenhuma");
+  ok(soPaga.indexOf("Condomínio") >= 0, "mas traz o condomínio");
+  var arrenda = rubricasHabitacao("familia", "arrendada").map(function(r){ return r[0]; });
+  eq(arrenda.length, 1, "a arrendar traz só a renda");
+  eq(arrenda[0], "Renda de casa", "com esse nome");
+  var pSo = rubricasHabitacao("sozinho","propria","credito").filter(function(r){ return /Prestação/.test(r[0]); })[0][2];
+  var pFam = rubricasHabitacao("familia","propria","credito").filter(function(r){ return /Prestação/.test(r[0]); })[0][2];
+  ok(pFam > pSo, "a prestação sugerida cresce com o agregado", pSo+" vs "+pFam);
+
+  // Aplicar a combinação escolhida
+  S = estadoVazio(); MES = isoMes(hoje());
+  ui.perfil = {agregado:"casal", habitacao:"propria", regime:"credito"};
+  ok(aplicarPerfil("casal", "propria", "credito"), "aplicar a combinação funciona");
   ok(S.membros.length >= 2, "cria os membros");
   ok(S.recorrentes.length >= 5, "e as despesas fixas", S.recorrentes.length);
   ok(Object.keys(S.limites).length >= 5, "com limites correspondentes");
+  var nomes = S.recorrentes.map(function(r){ return r.nome; });
+  ok(nomes.indexOf("Prestação do crédito") >= 0, "com a prestação da casa própria");
+  ok(nomes.indexOf("Renda de casa") < 0, "e sem renda nenhuma");
   var n = S.recorrentes.length;
-  aplicarPerfil("casal");
+  aplicarPerfil("casal", "propria", "credito");
   eq(S.recorrentes.length, n, "aplicar duas vezes não duplica");
-  ok(!aplicarPerfil("inexistente"), "perfil desconhecido não faz nada");
+  ok(!aplicarPerfil("inexistente", "arrendada"), "agregado desconhecido não faz nada");
+  // Habitação desconhecida cai no arrendamento, em vez de rebentar
+  S = estadoVazio();
+  ok(aplicarPerfil("sozinho", "castelo"), "habitação desconhecida não rebenta");
+  ok(S.recorrentes.some(function(r){ return r.nome === "Renda de casa"; }), "e cai no arrendamento");
 
   // Estados vazios ilustrados
   S = estadoVazio(); MES = isoMes(hoje()); render();
@@ -2142,6 +2361,28 @@ G("desfazer e refazer");
   }
   ok(historico.atras.length <= HIST_MAX_PASSOS, "o histórico não passa do tecto", historico.atras.length);
 
+  // Com o histórico no tecto, o «Anular» tem de continuar a aparecer: cada
+  // passo novo faz cair o mais antigo, e o tamanho da pilha deixa de crescer.
+  // Quem decidisse pelo tamanho perdia a afordância justamente para quem mais
+  // mexe nos dados — e o Ctrl+Z continuava a funcionar, o que tornava a
+  // ausência do botão ainda mais difícil de explicar.
+  eq(historico.atras.length, HIST_MAX_PASSOS, "o histórico está mesmo cheio para este teste");
+  comExemplo();
+  historico = {atras: [], frente: []};
+  for (i = 0; i < HIST_MAX_PASSOS + 3; i++){
+    (function(k){ alterar(function(){ S.projecao.anos = 10 + (k % 7); }, "ruído "+k); })(i);
+  }
+  eq(historico.atras.length, HIST_MAX_PASSOS, "e continua no tecto depois do ruído");
+  var rdC = S.rendimentos[0];
+  ui.abertos["rd-" + rdC.id] = true;
+  irA("rendimentos");
+  var compAntes = rdC.componentes.length;
+  clicar('[data-act="compApagar"][data-rd="' + rdC.id + '"]');
+  eq(S.rendimentos[0].componentes.length, compAntes - 1, "com o histórico cheio, a eliminação acontece");
+  ok(q("#toast button") != null, "e o «Anular» continua a ser oferecido");
+  clicar(q("#toast button"));
+  eq(S.rendimentos[0].componentes.length, compAntes, "e ainda repõe o que foi eliminado");
+
   // Desfazer sem nada não rebenta
   historico = {atras: [], frente: []};
   ok(!desfazer(), "desfazer sem histórico devolve falso");
@@ -2216,6 +2457,28 @@ G("autosave e restauro de sessão");
   eq(filtros.texto, "teste", "repõe os filtros");
   filtros.texto = ""; MES = isoMes(hoje()); render();
 
+  // Uma sessão gravada por uma versão anterior pode nomear uma vista que
+  // entretanto passou a secção: o alias resolve-se, em vez de se ficar
+  // onde se estava a fingir que se percebeu.
+  [["movimentos","despesas","movimentos"], ["orcamento","despesas","limites"],
+   ["plano","despesas","plano"], ["patrimonio","ativos",null], ["investimentos","ativos",null]]
+  .forEach(function(caso){
+    localStorage.setItem(SESSAO_KEY, JSON.stringify({vista:caso[0], em:Date.now(), secaoDespesa:"plano"}));
+    VIEW = "painel"; ui.secaoDespesa = "plano";
+    restaurarSessao();
+    eq(VIEW, caso[1], "sessão com a vista antiga «"+caso[0]+"» aterra em "+caso[1]);
+    if (caso[2]) eq(ui.secaoDespesa, caso[2], "e na secção "+caso[2]);
+  });
+  localStorage.setItem(SESSAO_KEY, JSON.stringify({vista:"vistaQueNuncaExistiu", em:Date.now()}));
+  VIEW = "painel"; restaurarSessao();
+  eq(VIEW, "painel", "uma vista desconhecida não move ninguém");
+  // E um mês impossível numa sessão não desloca o mês em análise
+  var mAntes = MES;
+  localStorage.setItem(SESSAO_KEY, JSON.stringify({vista:"painel", mes:"2026-13", em:Date.now()}));
+  restaurarSessao();
+  eq(MES, mAntes, "um mês impossível na sessão é ignorado");
+  VIEW = "painel"; ui.secaoDespesa = "plano"; render();
+
   // Sessão velha é ignorada
   localStorage.setItem(SESSAO_KEY, JSON.stringify({em: Date.now() - SESSAO_VALIDADE - 1000, vista:"config"}));
   ok(lerSessao() == null, "uma sessão com mais de um dia é ignorada");
@@ -2268,6 +2531,91 @@ G("indicador de gravação");
   ok(!_guardado.erro, "sem erro de gravação");
 })();
 
+G("toque — o que o rato fazia e o dedo não faz");
+(function(){
+  comExemplo();
+
+  // Folha de ações: o cabeçalho tinha 17 botões
+  ok(q("#btnMaisAcoes") != null, "há botão de transbordo no cabeçalho");
+  q("#btnMaisAcoes").click();
+  ok(q("#folhaAcoes").classList.contains("aberta"), "abre a folha de ações");
+  eq(qq("#folhaAcoes button").length, ACOES_FOLHA.length, "com todas as ações secundárias");
+  var essencialAntes = ui.essencial;
+  qq("#folhaAcoes button")[0].click();
+  ok(ui.essencial !== essencialAntes, "acionar pela folha funciona");
+  ok(!q("#folhaAcoes").classList.contains("aberta"), "e a folha fecha depois de escolher");
+  ui.essencial = essencialAntes; render();
+
+  // Subir e descer: o arrasto HTML5 não existe em telemóvel
+  irA("config");
+  var bts = qq('[data-act="ordemMover"]');
+  ok(bts.length > 0, "há botões de subir e descer", bts.length);
+  var cats = S.categorias.map(function(c){ return c.id; });
+  var segundo = cats[1];
+  var subir = qq('[data-act="ordemMover"]').filter(function(b){
+    return b.dataset.id === segundo && b.dataset.d === "-1"; })[0];
+  historico = {atras: [], frente: []};
+  subir.click();
+  eq(S.categorias[0].id, segundo, "subir troca com o de cima");
+  ok(historico.atras.length === 1, "e é desfazível");
+  desfazer();
+  eq(S.categorias[1].id, segundo, "desfazer repõe a ordem");
+  // No topo não faz nada
+  var primeiro = S.categorias[0].id;
+  qq('[data-act="ordemMover"]').filter(function(b){
+    return b.dataset.id === primeiro && b.dataset.d === "-1"; })[0].click();
+  eq(S.categorias[0].id, primeiro, "no topo, subir não muda nada");
+
+  // Reordenar rubricas e cartões do painel pelos mesmos botões
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="plano"]');
+  ok(qq('[data-act="ordemMover"][data-tipo="rec"]').length > 0, "as rubricas também têm os botões");
+  irA("config");
+  ok(qq('[data-act="ordemMover"][data-tipo="painel"]').length > 0, "e os cartões do painel");
+
+  // Ordenação das tabelas quando viram cartões
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(q("#ordMov") != null, "há seletor de ordenação para o modo cartão");
+  q("#ordMov").value = "valor";
+  q("#ordMov").dispatchEvent(new Event("change", {bubbles:true}));
+  eq(ordem.mov.col, "valor", "muda a coluna de ordenação");
+  var dirAntes = ordem.mov.dir;
+  clicar('[data-act="ordMovDir"]');
+  eq(ordem.mov.dir, -dirAntes, "e inverte o sentido");
+  ordem.mov = {col:"data", dir:-1}; render();
+
+  // O cabeçalho recolhe ao descer, mas só em ecrã estreito
+  var h = q("header");
+  h.classList.remove("recolhido");
+  window.scrollTo(0, 400);
+  window.dispatchEvent(new Event("scroll"));
+  ok(!h.classList.contains("recolhido") || window.innerWidth <= 640,
+     "em ecrã largo o cabeçalho não recolhe");
+  window.scrollTo(0, 0);
+  window.dispatchEvent(new Event("scroll"));
+  ok(!h.classList.contains("recolhido"), "no topo está sempre visível");
+})();
+
+G("desktop intacto");
+(function(){
+  comExemplo();
+  var vis = function(sel){ var e = q(sel); return e && getComputedStyle(e).display !== "none"; };
+  // Nada do que existia em ecrã grande se perdeu para o telemóvel
+  ok(vis("#mesSel"), "o seletor de mês continua lá");
+  ok(vis("nav.tabs") || window.innerWidth <= 640, "os separadores do topo continuam lá");
+  irA("config");   // é aqui que há linhas arrastáveis
+  ok(qq('[draggable="true"]').length > 0, "o arrasto continua disponível", qq('[draggable="true"]').length);
+  ok(q(".pega") != null, "e a pega ⠿ continua a existir");
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(qq("th.sortable").length > 0, "os cabeçalhos ordenáveis continuam lá");
+  ok(qq("td[data-edit]").length > 0, "a edição em linha continua disponível");
+  // A fita deixou de estar escondida na faixa dos ecrãs médios
+  ok(q("#fitaMeses") != null, "a fita de meses existe em qualquer largura");
+  eq(qq("#fitaMeses button[data-mes]").length, 7, "com sete meses");
+})();
+
 G("celebração de objetivo");
 (function(){
   var backupS = JSON.parse(JSON.stringify(S));
@@ -2305,6 +2653,13 @@ MES = mesInicial;
 ui.donutFoco = null; ui.simAtivo = null; ordem = {}; filtros = {texto:"", categoria:"", membro:"", tipo:""};
 editando = {};
 irPara(vistaInicial);
+/* A repintura agenda gravações adiadas (400 ms nos dados, 600 ms na
+   sessão). Sem as cancelar, disparavam depois desta limpeza e voltavam a
+   escrever no disco o que se acabou de arrumar. */
+if (typeof guardarT !== "undefined") clearTimeout(guardarT);
+if (typeof _sessaoT !== "undefined") clearTimeout(_sessaoT);
+if (backupSessao) localStorage.setItem(SESSAO_KEY, backupSessao);
+else localStorage.removeItem(SESSAO_KEY);
 window.onerror = onerrorAntigo;
 
 window.__QAUI = {
