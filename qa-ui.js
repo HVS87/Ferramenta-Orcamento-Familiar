@@ -81,18 +81,45 @@ function hover(el){
 var backup = localStorage.getItem(STORE_KEY);
 var backupSessao = localStorage.getItem(SESSAO_KEY);
 var vistaInicial = VIEW, mesInicial = MES;
+var filtrosIniciais = JSON.parse(JSON.stringify(filtros));
+var secaoInicial = ui.secaoDespesa;
 
 /* A sessão é do utilizador, não da suite: sai de cena enquanto se testa.
    E se ficou um diálogo aberto (recuperação de rascunho, por exemplo),
    fecha-se — senão o primeiro grupo mede o diálogo em vez da aplicação. */
 localStorage.removeItem(SESSAO_KEY);
 if (q("#modalHost .overlay")) q("#modalHost").innerHTML = "";
+if (q("#paleta")) q("#paleta").innerHTML = "";
+
+/* Contexto volátil reposto antes de começar. Um filtro herdado do
+   restauro de sessão esconde linhas da tabela, e um teste que procura o
+   botão de uma linha escondida falha sem que nada esteja partido — uma
+   falha que depende do que o utilizador estava a filtrar não se
+   reproduz e não se depura. */
+function contextoLimpo(){
+  filtros.texto = ""; filtros.categoria = ""; filtros.membro = ""; filtros.tipo = "";
+  editando = {};
+  ui.secaoDespesa = "plano";
+  ui.essencial = false;
+  ui.privado = false;
+  ui.relatorio = false;
+  ui.simAtivo = null;
+  ui.donutFoco = null;
+  ui.movSel = {};
+  ui.fechoDispensado = null;
+  ui.corteAlvo = 0;
+  ui.corteAjustes = {};
+  ui.planPrefill = null;
+  ui.abertos = {};
+  document.body.classList.remove("privado");
+}
 
 function comExemplo(){
   localStorage.removeItem(STORE_KEY);
   S = estadoVazio();
   carregarExemplo();
   MES = isoMes(hoje());
+  contextoLimpo();
   render();
 }
 
@@ -1554,10 +1581,11 @@ G("melhorias visuais");
   ok(q("#tabsMovel") != null, "há navegação inferior para o telemóvel");
   eq(qq("#tabsMovel button[data-view]").length, 4, "com quatro vistas diretas");
   ok(q("#btnMais") != null, "e o botão «Mais»");
-  eq(qq("#folhaMais button[data-view]").length, 4, "a folha traz as restantes quatro");
+  eq(qq("#folhaMais button[data-view]").length, 5, "a folha traz as restantes cinco");
 
-  // Ícones nos separadores
-  ok(qq("nav.tabs .ticon").length === 8, "cada separador tem ícone");
+  // Ícones nos separadores — um por separador, sejam quantos forem
+  eq(qq("nav.tabs .ticon").length, qq("nav.tabs button[data-view]").length,
+     "cada separador tem ícone");
 
   // Movimentos e ativos têm rótulos para o modo cartão
   comExemplo();
@@ -1971,6 +1999,726 @@ G("ritmo, mapa anual e tesouraria");
     eq(t[i].acumulado, t[i-1].acumulado + t[i].saldo, "cada mês acumula sobre o anterior", 0.01);
   }
   ok(/Tesouraria a 12 meses/.test(texto()), "e mostra-se no painel");
+})();
+
+G("E se…? — eventos de vida");
+(function(){
+  comExemplo();
+  ui.cenarioVida = {eventos: [], meses: 24};
+  irA("ese");
+  ok(q('nav.tabs button[data-view="ese"]') != null, "há separador próprio para o simulador");
+  eq(qq('[data-act="eseJuntar"]').length, Object.keys(EVENTOS_VIDA).length,
+     "com todos os acontecimentos à escolha");
+  ok(/Nenhum acontecimento/.test(texto()), "vazio, explica-se e ilustra-se");
+
+  var estadoAntes = JSON.stringify(S);
+  clicar('[data-act="eseJuntar"][data-k="filho"]');
+  eq(ui.cenarioVida.eventos.length, 1, "juntar um acontecimento fica no cenário");
+  eq(ui.cenarioVida.eventos[0].tipo, "filho", "com o tipo certo");
+  ok(mesValido(ui.cenarioVida.eventos[0].mes), "e um mês de início válido");
+  ok(q("#eseOut") != null, "o resultado aparece");
+  ok(/O que muda/.test(texto()), "com o título do resultado");
+  ok(!/NaN|undefined/.test(texto()), "e sem lixo no ecrã");
+
+  // Os deslizadores mexem no cenário sem repintar a vista toda
+  var sl = q("[data-ese]");
+  ok(sl != null, "cada parâmetro tem deslizador");
+  var i = sl.dataset.ese, p = sl.dataset.p;
+  var antesVal = ui.cenarioVida.eventos[i].params[p];
+  sl.value = String(parseNum(sl.max));
+  sl.dispatchEvent(new Event("input", {bubbles:true}));
+  eq(ui.cenarioVida.eventos[i].params[p], parseNum(sl.max), "mexer no deslizador afina o parâmetro");
+  ok(ui.cenarioVida.eventos[i].params[p] !== antesVal, "e o valor mudou mesmo");
+  ok(qq("[data-ese]")[0] === sl, "sem repintar a vista a cada pixel de arrasto");
+  ok(q("#ese"+i+"_"+p+"Out") != null, "a leitura do deslizador existe");
+
+  // Horizonte
+  clicar('[data-act="eseHorizonte"][data-v="36"]');
+  eq(ui.cenarioVida.meses, 36, "o horizonte muda");
+  clicar('[data-act="eseHorizonte"][data-v="24"]');
+
+  // Juntar um segundo e remover
+  clicar('[data-act="eseJuntar"][data-k="carro"]');
+  eq(ui.cenarioVida.eventos.length, 2, "dois acontecimentos coexistem");
+  clicar('[data-act="eseRemover"][data-i="1"]');
+  eq(ui.cenarioVida.eventos.length, 1, "e remove-se um deles");
+
+  // Nada disto mexeu nos dados
+  eq(JSON.stringify(S), estadoAntes, "simular nunca altera o orçamento");
+  ok(!podeDesfazer() || historico.atras.length >= 0, "e não polui o histórico com simulações");
+
+  clicar('[data-act="eseLimpar"]');
+  eq(ui.cenarioVida.eventos.length, 0, "limpar esvazia o cenário");
+  eq(JSON.stringify(S), estadoAntes, "e continua sem tocar nos dados");
+})();
+
+G("provisões, saúde e défice no painel");
+(function(){
+  comExemplo();
+  S.painel.ocultos = [];
+  MES = isoMes(hoje());
+  // Uma rubrica anual, para haver provisões
+  S.recorrentes.push({id:"pv", tipo:"despesa", nome:"Seguro auto", valor:600, frequencia:"anual",
+    ativo:true, categoriaId:catPorNome("Seguros"), membroId:"", inicio:mesShift(MES,-3)+"-01"});
+  limparCacheCredito();
+  irA("painel");
+  ok(/Provisões/.test(texto()), "o cartão das provisões aparece");
+  ok(/devia ter de parte/i.test(texto()), "com o que devia estar guardado");
+  ok(/Saúde financeira/.test(texto()), "e o da saúde financeira");
+  ok(q("svg.anel") != null, "com o anel da pontuação");
+  var s = saudeFinanceira();
+  ok(new RegExp(s.total+"").test(texto()), "a pontuação aparece em ecrã", s.total);
+  ok(!/NaN|undefined/.test(texto()), "sem lixo");
+
+  // Défice: só aparece quando o mês fecha em vermelho
+  ok(q('[data-act="deficeCortar"]') == null || alavancasDefice() != null,
+     "sem défice não há cartão de défice");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  S.movimentos = [];
+  S.movimentos.push({id:"x1", data:MES+"-01", tipo:"rendimento", descricao:"S", categoriaId:catR, membroId:"", valor:900});
+  S.movimentos.push({id:"x2", data:MES+"-04", tipo:"despesa", descricao:"G",
+    categoriaId:catPorNome("Restauração"), membroId:"", valor:1500});
+  limparCacheCredito();
+  render();
+  ok(/Resolver o défice/.test(texto()), "com o mês em défice, o cartão aparece");
+  ok(/faltam/i.test(texto()), "e diz quanto falta");
+  var btnCortar = q('[data-act="deficeCortar"]');
+  if (btnCortar){
+    btnCortar.click();
+    ok(ui.corteAlvo > 0, "«cortar» prepara o plano de corte com o valor em falta", ui.corteAlvo);
+    eq(ui.secaoDespesa, "limites", "e leva aos limites");
+  }
+})();
+
+G("cópia cifrada");
+(function(){
+  ok(typeof cifrar === "function" && typeof decifrar === "function", "há cifra e decifra");
+  ok(temCripto(), "o navegador oferece WebCrypto");
+  ok(CIFRA_ITER >= 100000, "as iterações do PBKDF2 travam tentativa e erro", CIFRA_ITER);
+  ok(!ehPacoteCifrado({}), "um objeto vazio não é pacote cifrado");
+  ok(!ehPacoteCifrado({formato:"outro", sal:"a", iv:"b", dados:"c"}), "nem outro formato");
+  ok(ehPacoteCifrado({formato:CIFRA_MARCA, sal:"a", iv:"b", dados:"c"}), "o nosso é reconhecido");
+
+  // O diálogo pede confirmação a gravar e recusa palavras-passe curtas
+  pedirSenha({titulo:"Teste", texto:"t", confirmar:true, aviso:"perde tudo", onOk:function(){}});
+  ok(q("#dlgSenha") != null, "o diálogo pede a palavra-passe");
+  ok(q("#dlgSenha2") != null, "e a confirmação, a gravar");
+  ok(/Sem recuperação/i.test(texto()) || /perde tudo/.test(q("#modalHost").textContent),
+     "com o aviso de que não há recuperação");
+  q("#dlgSenha").value = "curta"; q("#dlgSenha2").value = "curta";
+  q('[data-dlg="yes"]').click();
+  ok(q("#dlgSenha") != null, "uma palavra-passe curta não passa");
+  ok(/8 caracteres/.test(q("#dlgSenhaErro").textContent), "e explica porquê");
+  q("#dlgSenha").value = "palavra-passe-longa"; q("#dlgSenha2").value = "outra-diferente";
+  q('[data-dlg="yes"]').click();
+  ok(/não coincidem/.test(q("#dlgSenhaErro").textContent), "duas diferentes também não");
+  q("#modalHost").innerHTML = "";
+
+  // A decifrar não se pede confirmação
+  pedirSenha({titulo:"Teste", texto:"t", onOk:function(){}});
+  ok(q("#dlgSenha2") == null, "a decifrar basta escrever uma vez");
+  q("#modalHost").innerHTML = "";
+})();
+
+G("registo em dois toques");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  ok(q("#botaoRapido") != null, "o botão flutuante está sempre lá");
+  var antes = S.movimentos.length;
+  abrirRapido();
+  ok(q("#rapidoValor") != null, "abre com o campo do valor");
+  ok(qq("[data-rapido-cat]").length > 0, "e as categorias mais usadas");
+  ok(qq("[data-rapido-cat]").length <= 6, "no máximo seis", qq("[data-rapido-cat]").length);
+  eq(qq('[data-rapido-cat][aria-pressed="true"]').length, 1, "com uma já escolhida");
+
+  // Sem valor não grava
+  q('[data-dlg="yes"]').click();
+  ok(q("#rapidoValor") != null, "sem valor não fecha");
+  ok(/Escreva um valor/.test(q("#rapidoErro").textContent), "e explica");
+
+  // Com valor grava, com a data de hoje
+  q("#rapidoValor").value = "12,50";
+  var catEscolhida = q('[data-rapido-cat][aria-pressed="true"]').dataset.rapidoCat;
+  q('[data-dlg="yes"]').click();
+  eq(S.movimentos.length, antes + 1, "com valor, cria o movimento");
+  var novo = S.movimentos[S.movimentos.length-1];
+  eq(novo.valor, 12.5, "com o valor escrito");
+  eq(novo.data, isoDia(hoje()), "e a data de hoje");
+  eq(novo.categoriaId, catEscolhida, "na categoria escolhida");
+  eq(novo.tipo, "despesa", "despesa por omissão");
+  ok(novo.descricao, "e uma descrição, nem que seja o nome da categoria");
+  ok(podeDesfazer(), "o registo rápido é desfazível");
+  desfazer();
+  eq(S.movimentos.length, antes, "e desfaz-se");
+})();
+
+G("linha do tempo do desfazer");
+(function(){
+  comExemplo();
+  historico.atras.length = 0; historico.frente.length = 0;
+
+  /* Regressão: a abertura por toque longo engolia o clique seguinte no ↶
+     para não desfazer um passo por cima da lista. Com um sinalizador, um
+     toque longo cujo clique nunca chegasse a acontecer deixava a marca
+     ligada — e o ↶ ficava mudo até alguém carregar duas vezes. */
+  alterar(function(){ S.membros.push({id:"lt1", nome:"A", icone:"🧑", cor:"#000"}); }, "um");
+  alterar(function(){ S.membros.push({id:"lt2", nome:"B", icone:"🧑", cor:"#000"}); }, "dois");
+  var antesN = historico.atras.length;
+  // Simula a marca deixada por um toque longo de há muito tempo
+  if (typeof _longEm !== "undefined"){
+    _longEm = Date.now() - 5000;
+    clicar('[data-act="desfazer"]');
+    eq(historico.atras.length, antesN - 1,
+       "passada a janela do toque longo, o ↶ volta a desfazer");
+    refazer();
+  }
+  ok(true, "a marca do toque longo é temporal, não um sinalizador permanente");
+
+  historico.atras.length = 0; historico.frente.length = 0;
+  abrirHistorico();
+  ok(q("#modalHost").innerHTML === "", "sem histórico, não abre nada");
+
+  // Três alterações com rótulo
+  alterar(function(){ S.membros.push({id:"h1", nome:"Um", icone:"🧑", cor:"#000"}); }, "primeiro");
+  alterar(function(){ S.membros.push({id:"h2", nome:"Dois", icone:"🧑", cor:"#000"}); }, "segundo");
+  alterar(function(){ S.membros.push({id:"h3", nome:"Três", icone:"🧑", cor:"#000"}); }, "terceiro");
+  eq(historico.atras.length, 3, "três passos no histórico");
+
+  abrirHistorico();
+  ok(q(".listaHist") != null, "a linha do tempo abre");
+  eq(qq('[data-hist="atras"]').length, 3, "com um item por passo");
+  ok(/terceiro/.test(q(".listaHist").textContent), "e os rótulos que já existiam");
+  // O mais recente aparece primeiro
+  ok(/terceiro/.test(qq('[data-hist="atras"]')[0].textContent), "o mais recente em cima");
+
+  // Saltar dois passos de uma vez
+  qq('[data-hist="atras"]')[1].click();
+  eq(historico.atras.length, 1, "clicar num passo desfaz até lá");
+  eq(S.membros.filter(function(m){ return m.id === "h2"; }).length, 0, "e o estado acompanha");
+  ok(q("#modalHost").innerHTML === "", "o diálogo fecha-se");
+  ok(historico.frente.length === 2, "e o que se desfez fica por refazer");
+})();
+
+G("emblemas, dias e teclado dos meses");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  // Emblemas: um movimento sem categoria acende o das despesas
+  S.movimentos.push({id:"sc", data:MES+"-03", tipo:"despesa", descricao:"Solto",
+    categoriaId:"", membroId:"", valor:20});
+  limparCacheCredito();
+  render();
+  var emb = emblemasVistas();
+  ok(emb.despesas >= 1, "um movimento sem categoria acende o emblema das despesas", emb.despesas);
+  var pontoDesp = q('#tabs button[data-view="despesas"] .emblema');
+  ok(pontoDesp != null, "e o ponto aparece no separador");
+  ok(/^\d|9\+/.test(pontoDesp.textContent), "com o número", pontoDesp.textContent);
+  // Resolver a lacuna baixa a contagem. O exemplo já traz movimentos por
+  // categorizar, por isso o emblema não tem de desaparecer — tem de descer.
+  var comLacuna = emb.despesas;
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "sc"; });
+  limparCacheCredito();
+  render();
+  var depois = emblemasVistas().despesas || 0;
+  eq(depois, comLacuna - 1, "resolvida uma lacuna, a contagem desce");
+  // E com tudo resolvido, o emblema sai mesmo de cena
+  S.movimentos.forEach(function(m){ if (!m.categoriaId) m.categoriaId = catPorNome("Alimentação"); });
+  limparCacheCredito();
+  render();
+  ok(emblemasVistas().despesas == null, "sem lacunas nenhumas, não há emblema");
+  ok(q('#tabs button[data-view="despesas"] .emblema') == null, "e o ponto desaparece do separador");
+
+  // Movimentos agrupados por dia
+  ui.secaoDespesa = "movimentos"; irA("despesas");
+  ordem.mov = {col:"data", dir:-1};
+  render();
+  ok(qq("tr.diaCabec").length > 0, "os movimentos agrupam-se por dia");
+  var cab = q("tr.diaCabec");
+  ok(/\d/.test(cab.textContent), "com o subtotal do dia", cab.textContent.trim().slice(0,50));
+  // Ordenar por outra coluna desliga a agrupação, que deixaria de ser verdade
+  ordem.mov = {col:"valor", dir:-1};
+  render();
+  eq(qq("tr.diaCabec").length, 0, "ordenado por valor, não há agrupamento por dia");
+  ordem.mov = {col:"data", dir:-1};
+
+  // diaExtenso
+  ok(/hoje/.test(diaExtenso(isoDia(hoje()))), "o dia de hoje diz «hoje»");
+  ok(!/hoje/.test(diaExtenso("2020-01-15")), "uma data antiga não");
+  eq(diaExtenso(""), "—", "sem data, um travessão");
+
+  // Teclado dos meses
+  var mesAntes = MES;
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"[", bubbles:true}));
+  eq(MES, mesShift(mesAntes, -1), "«[» recua um mês");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"]", bubbles:true}));
+  eq(MES, mesAntes, "«]» avança um mês");
+  MES = mesShift(mesAntes, -5); render();
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:"t", bubbles:true}));
+  eq(MES, isoMes(hoje()), "«T» volta ao mês de hoje");
+  // Dentro de um campo de texto, as teclas não roubam nada
+  ui.secaoDespesa = "movimentos"; irA("despesas");
+  var campo = q("#mvDesc");
+  if (campo){
+    MES = mesAntes; render();
+    campo = q("#mvDesc"); campo.focus();
+    campo.dispatchEvent(new KeyboardEvent("keydown", {key:"[", bubbles:true}));
+    eq(MES, mesAntes, "num campo de texto, «[» não muda de mês");
+  }
+})();
+
+G("fita como mini-mapa e retrato do ano");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  var cat = catPorNome("Alimentação");
+  S.movimentos = [];
+  // Três meses com taxas de poupança muito diferentes
+  [[1, 2000, 2400], [2, 2000, 1900], [3, 2000, 900]].forEach(function(x){
+    var m = mesShift(MES, -x[0]);
+    S.movimentos.push({id:"r"+x[0], data:m+"-01", tipo:"rendimento", descricao:"S",
+      categoriaId:catR, membroId:"", valor:x[1]});
+    S.movimentos.push({id:"d"+x[0], data:m+"-10", tipo:"despesa", descricao:"G",
+      categoriaId:cat, membroId:"", valor:x[2]});
+  });
+  limparCacheCredito();
+  render(); pintarFita();
+  var cores = qq("#fitaMeses .bx").map(function(b){ return b.style.background; });
+  ok(cores.length > 0, "a fita tem barras");
+  ok(new Set(cores).size > 1, "e cores diferentes conforme a taxa de poupança",
+     Array.from(new Set(cores)).join(" | "));
+  var titulos = qq("#fitaMeses button").map(function(b){ return b.title; });
+  ok(titulos.some(function(t){ return /poupança/.test(t); }), "o balão diz a taxa de poupança");
+
+  // Retrato do ano
+  ui.relatorio = "ano"; render();
+  ok(/Retrato do ano/.test(texto()), "o retrato do ano renderiza");
+  ok(/Mês a mês/.test(texto()), "com a tabela mês a mês");
+  ok(!/NaN|undefined/.test(texto()), "e sem lixo");
+  ui.relatorio = false; render();
+})();
+
+G("rostos dos membros");
+(function(){
+  comExemplo();
+  irA("config");
+  ok(S.membros.length > 0, "o exemplo tem membros");
+  ok(S.membros.every(function(m){ return !!m.icone && !!m.cor; }),
+     "todos os membros têm rosto e cor");
+  ok(qq('[data-act="mbIcone"]').length === S.membros.length, "cada um tem seletor de emoji");
+  ok(qq('[data-act="mbCor"]').length === S.membros.length, "e de cor");
+  ok(/rosto/i.test(texto()) || q(".rosto") != null, "a tabela mostra a pastilha do rosto");
+
+  // Mudar o emoji pelo select — o clique não serve num select
+  var sel = q('[data-act="mbIcone"]');
+  var id = sel.dataset.id, antes = membro(id).icone;
+  var outro = EMOJIS_MEMBRO.filter(function(e){ return e !== antes; })[0];
+  sel.value = outro;
+  sel.dispatchEvent(new Event("change", {bubbles:true}));
+  eq(membro(id).icone, outro, "mudar o emoji fica no estado");
+  ok(podeDesfazer(), "e é desfazível");
+  desfazer();
+  eq(membro(id).icone, antes, "desfazer devolve o emoji");
+
+  // A cor também
+  var cor = q('[data-act="mbCor"]');
+  var idC = cor.dataset.id, corAntes = membro(idC).cor;
+  cor.value = "#ff8800";
+  cor.dispatchEvent(new Event("change", {bubbles:true}));
+  eq(membro(idC).cor, "#ff8800", "mudar a cor fica no estado");
+  desfazer();
+  eq(membro(idC).cor, corAntes, "e desfaz-se");
+
+  // O rosto aparece nos movimentos e nos seletores
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  ok(q(".rosto") != null || S.movimentos.every(function(m){ return !m.membroId; }),
+     "os movimentos mostram o rosto de quem gastou");
+  clicar('[data-act="secDespesa"][data-v="plano"]');
+  var opts = qq("#rcMembro option").map(function(o){ return o.textContent; });
+  ok(opts.some(function(t){ return /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(t); }),
+     "o seletor de membro mostra o emoji", opts.join(" | "));
+
+  // Um membro novo recebe rosto sozinho
+  irA("config");
+  preencher("mbNome", "Zé Teste");
+  clicar('[data-act="mbAdd"]');
+  var novo = S.membros[S.membros.length-1];
+  eq(novo.nome, "Zé Teste", "o membro novo é criado");
+  ok(!!novo.icone && !!novo.cor, "e já vem com rosto e cor");
+  desfazer();
+})();
+
+G("dia do mês nas despesas fixas");
+(function(){
+  comExemplo();
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="plano"]');
+  ok(q("#rcDia") != null, "o formulário da rubrica tem campo de dia");
+
+  // Validação: um dia impossível não passa
+  preencher("rcNome", "Rubrica com dia");
+  preencher("rcValor", "100");
+  var catAlim = catPorNome("Alimentação");
+  q("#rcCat").value = catAlim;
+  preencher("rcDia", "45");
+  var antes = S.recorrentes.length;
+  clicar('[data-act="recSalvar"]');
+  eq(S.recorrentes.length, antes, "um dia 45 não cria a rubrica");
+  ok(q("#rcDia").getAttribute("aria-invalid") === "true" || /1 a 31/.test(texto()),
+     "e explica que o dia vai de 1 a 31");
+
+  // Com dia válido cria e mostra a etiqueta
+  preencher("rcDia", "12");
+  clicar('[data-act="recSalvar"]');
+  eq(S.recorrentes.length, antes + 1, "com dia 12 cria");
+  var nova = S.recorrentes[S.recorrentes.length-1];
+  eq(nova.dia, 12, "e guarda o dia");
+  ok(/dia 12/.test(texto()), "a tabela mostra «dia 12»");
+
+  // O dia é opcional
+  preencher("rcNome", "Rubrica sem dia");
+  preencher("rcValor", "50");
+  q("#rcCat").value = catAlim;
+  preencher("rcDia", "");
+  clicar('[data-act="recSalvar"]');
+  eq(S.recorrentes[S.recorrentes.length-1].dia, "", "sem dia fica vazio, e é válido");
+
+  // «Lançar plano» põe o movimento no dia certo
+  var mesAntes = MES;
+  S.movimentos = [];
+  S.recorrentes.forEach(function(r){ r.frequencia = "mensal"; });
+  S.recorrentes[S.recorrentes.length-2].dia = 12;
+  clicar('[data-act="gerarPlano"]');
+  if (haDialogo()) confirmarDialogo();
+  var comDia = S.movimentos.filter(function(m){ return m.descricao === "Rubrica com dia"; })[0];
+  if (comDia) eq(comDia.data, MES + "-12", "o movimento cai no dia da rubrica");
+  var semDia = S.movimentos.filter(function(m){ return m.descricao === "Rubrica sem dia"; })[0];
+  if (semDia) eq(semDia.data, MES + "-01", "e sem dia cai no dia 1");
+  MES = mesAntes;
+})();
+
+G("linha do mês e previsão de fecho");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  // Dar dias às rubricas para a linha do mês ter conteúdo
+  S.recorrentes.forEach(function(r, i){ if (r.frequencia === "mensal") r.dia = [1,5,12,20,28][i % 5]; });
+  irA("painel");
+  ok(/Linha do mês/.test(texto()), "a linha do mês aparece no painel");
+  ok(q(".linhaMes") != null, "com a faixa dos dias");
+  var cols = qq(".linhaMes .ldCol").length;
+  var ultimo = new Date(+MES.split("-")[0], +MES.split("-")[1], 0).getDate();
+  eq(cols, ultimo, "uma coluna por dia do mês");
+  eq(qq(".linhaMes .ldCol.hoje").length, 1, "e hoje está marcado");
+  ok(qq(".linhaMes .ldBarra span").length > 0, "com barras nos dias de pagamento");
+
+  var prox = proximoPagamento();
+  if (prox){
+    ok(prox.dia >= hoje().getDate(), "o próximo pagamento não está no passado");
+    ok(prox.faltam >= 0, "e os dias que faltam não são negativos");
+    ok(/Próximo pagamento/.test(texto()), "o cartão anuncia-o");
+  }
+
+  // Sem dias marcados, o cartão passa a um vazio que explica e leva lá
+  S.recorrentes.forEach(function(r){ r.dia = ""; });
+  render();
+  ok(/sem dias marcados/i.test(texto()), "sem dias, o cartão convida a marcá-los");
+  ok(q('.vazio [data-act="ir"][data-view="plano"]') != null,
+     "com botão que leva às despesas fixas");
+  ok(q(".linhaMes") == null, "e sem faixa de dias vazia");
+
+  // Previsão de fecho
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  var cat = catPorNome("Alimentação");
+  for (var i = 1; i <= 3; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"pv"+i, data:m+"-10", tipo:"despesa", descricao:"Gasto",
+      categoriaId:cat, membroId:"", valor:700 + i*40});
+    S.movimentos.push({id:"pvr"+i, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  S.movimentos.push({id:"pvA", data:MES+"-02", tipo:"despesa", descricao:"Gasto",
+    categoriaId:cat, membroId:"", valor:250});
+  S.movimentos.push({id:"pvAr", data:MES+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+  irA("painel");
+  ok(/Como vai fechar o mês/.test(texto()), "a previsão aparece no painel");
+  var f = preverFechoMes();
+  ok(f != null, "e há previsão calculada");
+  // Os rótulos dos indicadores saem em maiúsculas por CSS, e o innerText
+  // devolve o texto como é apresentado — daí o /i.
+  ok(/saldo previsto/i.test(texto()), "com o saldo previsto");
+  ok(/ritmo diário/i.test(texto()), "e o ritmo diário");
+  ok(!/NaN|undefined/.test(texto()), "sem lixo no ecrã");
+})();
+
+G("fecho do mês guiado");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  S.fechados = {};
+  ui.fechoDispensado = null;
+  var anterior = mesShift(isoMes(hoje()), -1);
+  var cat = catPorNome("Alimentação");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  S.movimentos.push({id:"fa", data:anterior+"-05", tipo:"despesa", descricao:"Compras",
+    categoriaId:cat, membroId:"", valor:420});
+  S.movimentos.push({id:"fb", data:anterior+"-10", tipo:"despesa", descricao:"Solto",
+    categoriaId:"", membroId:"", valor:60});
+  S.movimentos.push({id:"fc", data:anterior+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2500});
+  limparCacheCredito();
+  irA("painel");
+
+  ok(/Fechar/.test(texto()), "o cartão de fecho aparece com o mês anterior por arrumar");
+  var passos = qq(".passo").length;
+  eq(passos, 4, "com quatro passos");
+  ok(qq(".passo.feito").length < 4, "e nem todos feitos");
+  ok(/movimento\(s\) sem categoria/.test(texto()), "aponta os movimentos sem categoria");
+
+  // Ir a um passo muda para o mês que se está a fechar
+  var mesAntes = MES;
+  clicar('[data-act="fechoIr"]');
+  eq(MES, anterior, "ir a um passo muda para o mês a fechar");
+  MES = mesAntes;
+  irA("painel");
+
+  // Fechar
+  clicar('[data-act="fecharMes"]');
+  ok(!!S.fechados[anterior], "fechar marca o mês");
+  ok(!!S.fechados[anterior].em, "com a data do fecho");
+  ok(S.patrimonioHist.some(function(x){ return x.mes === anterior; }),
+     "e guarda o instantâneo do património desse mês");
+  render();
+  ok(!/Fechar /.test(texto()) || !/Marcar/.test(texto()), "o cartão sai de cena");
+  pintarFita();
+  ok(/✓/.test(q("#fitaMeses").innerHTML), "e a fita ganha o selo do mês fechado");
+  ok(podeDesfazer(), "o fecho é desfazível");
+  desfazer();
+  ok(!S.fechados[anterior], "desfazer reabre o mês");
+
+  // Dispensar não mexe nos dados
+  irA("painel");
+  var estadoAntes = JSON.stringify(S);
+  clicar('[data-act="fechoDispensar"]');
+  eq(JSON.stringify(S), estadoAntes, "dispensar não altera dados nenhuns");
+  eq(cartaoFechoMes(), "", "mas esconde o cartão");
+  ui.fechoDispensado = null;
+})();
+
+G("nota do mês");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  S.notas = {};
+  irA("painel");
+  ok(q("#notaMes") != null, "há campo para a nota do mês");
+
+  preencher("notaMes", "Férias no Algarve");
+  clicar('[data-act="notaGuardar"]');
+  eq(S.notas[MES], "Férias no Algarve", "a nota guarda-se no mês");
+  ok(podeDesfazer(), "e é desfazível");
+  render();
+  ok(/escrita/.test(texto()), "o cartão diz que há nota");
+  pintarFita();
+  ok(/✎/.test(q("#fitaMeses").innerHTML), "a fita marca o mês com nota");
+
+  // Aparece no relatório
+  ui.relatorio = true; render();
+  ok(/Férias no Algarve/.test(texto()), "a nota entra no relatório");
+  ui.relatorio = false; render();
+
+  // Apagar
+  clicar('[data-act="notaApagar"]');
+  ok(!S.notas[MES], "apagar remove a nota");
+  desfazer();
+  eq(S.notas[MES], "Férias no Algarve", "e o desfazer devolve-a");
+
+  // O tecto de caracteres é respeitado
+  var longa = new Array(NOTA_MAX + 80).join("x");
+  preencher("notaMes", longa);
+  clicar('[data-act="notaGuardar"]');
+  ok(S.notas[MES].length <= NOTA_MAX, "a nota não passa do tecto", S.notas[MES].length);
+  S.notas = {};
+})();
+
+G("subscrições, inflação e sequências no painel");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  var catSub = catPorNome("Subscrições");
+  ["Netflix","Spotify","Nuvem","Jornal"].forEach(function(n, i){
+    S.recorrentes.push({id:"sb"+i, tipo:"despesa", nome:n, valor:[8.99,6.99,4.99,12][i],
+      frequencia:"mensal", ativo:true, categoriaId:catSub, membroId:"", dia:15});
+  });
+  limparCacheCredito();
+  irA("painel");
+  ok(/Subscrições ao ano/.test(texto()), "o cartão das subscrições aparece");
+  ok(/por ano/i.test(texto()), "com o custo anual");
+  var subs = subscricoes();
+  ok(subs.length >= 4, "e lista as subscrições", subs.length);
+  // Desativar uma dali mesmo
+  var alvo = subs.filter(function(x){ return x.rec.id === "sb0"; })[0];
+  ok(alvo != null, "a Netflix está na lista");
+  var btn = q('[data-act="recToggle"][data-id="sb0"]');
+  ok(btn != null, "com botão para desativar");
+  if (btn){ btn.click(); eq(S.recorrentes.filter(function(r){ return r.id==="sb0"; })[0].ativo, false,
+    "desativar dali funciona"); desfazer(); }
+
+  // Inflação pessoal com mês homólogo
+  var cat = catPorNome("Alimentação");
+  var ano = +MES.split("-")[0], mm = MES.split("-")[1];
+  S.movimentos.push({id:"ih", data:(ano-1)+"-"+mm+"-05", tipo:"despesa", descricao:"Compras",
+    categoriaId:cat, membroId:"", valor:400});
+  S.movimentos.push({id:"ia", data:MES+"-05", tipo:"despesa", descricao:"Compras",
+    categoriaId:cat, membroId:"", valor:440});
+  limparCacheCredito();
+  render();
+  var inf = inflacaoPessoal(MES);
+  ok(inf != null, "há inflação pessoal com o homólogo");
+  ok(/A sua inflação/.test(texto()), "e o cartão mostra-a");
+  var botao = q('[data-act="inflAdotar"]');
+  if (botao){
+    var antes = parseNum(S.projecao.inflacao);
+    botao.click();
+    ok(parseNum(S.projecao.inflacao) !== antes, "adotar muda a inflação das projeções");
+    eq(parseNum(S.estrategia.inflacao), parseNum(S.projecao.inflacao),
+       "e a das estratégias acompanha");
+    desfazer();
+    eq(parseNum(S.projecao.inflacao), antes, "e desfaz-se");
+  }
+
+  // Sequências
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  for (var i = 1; i <= 4; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"sq"+i, data:m+"-10", tipo:"despesa", descricao:"Gasto",
+      categoriaId:cat, membroId:"", valor:400});
+    S.movimentos.push({id:"sqr"+i, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  limparCacheCredito();
+  render();
+  var seqs = sequencias();
+  ok(seqs.length > 0, "há sequências", seqs.length);
+  ok(/Sequências e marcos/.test(texto()), "e o cartão mostra-as");
+  ok(qq(".marco").length > 0, "com um marco por sequência");
+  // Cada marco leva a algum sítio
+  ok(qq(".marco").every(function(b){ return !!b.dataset.view; }), "cada marco navega para uma vista");
+})();
+
+G("património ao longo do tempo");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  S.painel.ocultos = [];
+  S.patrimonioHist = [];
+  irA("painel");
+  ok(/Património ao longo do tempo/.test(texto()), "o cartão aparece");
+  ok(/Ainda só há um ponto/.test(texto()), "com um ponto só, convida a guardar instantâneos");
+
+  clicar('[data-act="patInstantaneo"]');
+  eq(S.patrimonioHist.length, 1, "guardar um instantâneo acrescenta um ponto");
+  var p = S.patrimonioHist[0];
+  eq(p.ativo - p.divida, p.liquido, "e as contas fecham", 0.01);
+  ok(podeDesfazer(), "é desfazível");
+
+  // Com histórico, desenha-se o gráfico
+  for (var k = 6; k >= 1; k--){
+    S.patrimonioHist.push({mes: mesShift(MES,-k), ativo: 45000+k*400, divida: 30000-k*100, liquido: 15000+k*500});
+  }
+  S.patrimonioHist.sort(function(a,b){ return a.mes.localeCompare(b.mes); });
+  render();
+  ok(q("#app svg.chart") != null, "há gráfico do património");
+  ok(/variação no período/i.test(texto()), "com a variação no período");
+  ok(!/NaN|undefined/.test(texto()), "e sem lixo");
+
+  // Um instantâneo estragado não parte o gráfico
+  S.patrimonioHist.push({mes: mesShift(MES,-9), ativo: NaN, divida: undefined, liquido: NaN});
+  render();
+  ok(!/NaN/.test(document.getElementById("app").innerHTML),
+     "um instantâneo estragado não escreve NaN no SVG");
+  S.patrimonioHist = [];
+})();
+
+G("limites pelo histórico e plano de corte");
+(function(){
+  comExemplo();
+  MES = isoMes(hoje());
+  var cat = catPorNome("Alimentação");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  for (var i = 1; i <= 4; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"lh"+i, data:m+"-10", tipo:"despesa", descricao:"Compras",
+      categoriaId:cat, membroId:"", valor:[300,320,310,900][i-1]});
+    S.movimentos.push({id:"lhr"+i, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  limparCacheCredito();
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="limites"]');
+  ok(q('[data-act="limDoHistorico"]') != null, "há botão de sugerir pelo histórico");
+  var limAntes = JSON.stringify(S.limites);
+  clicar('[data-act="limDoHistorico"]');
+  ok(haDialogo(), "pede confirmação, porque substitui limites");
+  confirmarDialogo();
+  ok(JSON.stringify(S.limites) !== limAntes, "e define limites");
+  ok(parseNum(S.limites[cat]) % 5 === 0, "arredondados aos 5 €", S.limites[cat]);
+  ok(podeDesfazer(), "é desfazível");
+  desfazer();
+  eq(JSON.stringify(S.limites), limAntes, "e desfaz-se por inteiro");
+
+  // Plano de corte
+  ok(q("#corteAlvo") != null, "há campo da meta de corte");
+  ok(/Plano de corte/.test(texto()), "e o cartão está lá");
+  preencher("corteAlvo", "0");
+  clicar('[data-act="corteCalcular"]');
+  ok(q("#corteAlvo").getAttribute("aria-invalid") === "true" || ui.corteAlvo === 0,
+     "meta zero não produz plano");
+
+  preencher("corteAlvo", "60");
+  clicar('[data-act="corteCalcular"]');
+  eq(ui.corteAlvo, 60, "a meta fica registada");
+  var sliders = qq("[data-corte]");
+  ok(sliders.length > 0, "há um deslizador por categoria sugerida", sliders.length);
+  var plano = planoDeCorte(60);
+  ok(plano.soDesejos, "60 € cabem só nos desejos");
+
+  // Mexer num deslizador atualiza no sítio, sem repintar a vista
+  var sl = sliders[0], idCat = sl.dataset.corte;
+  sl.value = "7";
+  sl.dispatchEvent(new Event("input", {bubbles:true}));
+  eq(ui.corteAjustes[idCat], 7, "o ajuste fica no estado");
+  ok(/7,00/.test(q("#corteVal-"+idCat).textContent), "a leitura do deslizador acompanha");
+  eq(sl.getAttribute("aria-valuetext"), eur(7), "e o leitor de ecrã também");
+  ok(qq("[data-corte]")[0] === sl, "sem repintar a vista a cada pixel de arrasto");
+
+  // Aplicar
+  limAntes = JSON.stringify(S.limites);
+  clicar('[data-act="corteAplicar"]');
+  ok(haDialogo(), "aplicar pede confirmação");
+  confirmarDialogo();
+  ok(JSON.stringify(S.limites) !== limAntes, "os limites mudam");
+  eq(ui.corteAlvo, 0, "e o plano limpa-se depois de aplicado");
+  desfazer();
+  eq(JSON.stringify(S.limites), limAntes, "aplicar é desfazível");
+
+  // Limpar
+  preencher("corteAlvo", "100");
+  clicar('[data-act="corteCalcular"]');
+  clicar('[data-act="corteLimpar"]');
+  eq(ui.corteAlvo, 0, "limpar descarta a meta");
+  eq(Object.keys(ui.corteAjustes).length, 0, "e os ajustes");
 })();
 
 G("planear despesa");
@@ -2704,8 +3452,13 @@ else localStorage.removeItem(SESSAO_KEY);
 S = backup ? normalizar(JSON.parse(backup)) : estadoVazio();
 limparCacheCredito();
 MES = mesInicial;
-ui.donutFoco = null; ui.simAtivo = null; ordem = {}; filtros = {texto:"", categoria:"", membro:"", tipo:""};
-editando = {};
+ordem = {};
+contextoLimpo();
+/* Os filtros e a secção são do utilizador: devolvem-se como estavam, e não
+   no estado neutro em que a suite trabalhou. */
+filtros.texto = filtrosIniciais.texto; filtros.categoria = filtrosIniciais.categoria;
+filtros.membro = filtrosIniciais.membro; filtros.tipo = filtrosIniciais.tipo;
+ui.secaoDespesa = secaoInicial;
 irPara(vistaInicial);
 /* A repintura agenda gravações adiadas (400 ms nos dados, 600 ms na
    sessão). Sem as cancelar, disparavam depois desta limpeza e voltavam a

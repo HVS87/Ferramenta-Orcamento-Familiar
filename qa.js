@@ -1995,6 +1995,878 @@ G("passe de cálculo");
   ok(v2 !== v1, "valorAtivo acompanha alterações entre passagens", v1 + " → " + v2);
 })();
 
+G("dia do mês e linha do mês");
+(function(){
+  eq(diaDoMesValido(5), 5, "o dia 5 é válido");
+  eq(diaDoMesValido("12"), 12, "e aceita texto");
+  eq(diaDoMesValido(0), "", "o dia 0 não existe");
+  eq(diaDoMesValido(32), "", "nem o 32");
+  eq(diaDoMesValido("abc"), "", "nem letras");
+  eq(diaDoMesValido(null), "", "nem nada");
+  eq(diaDoMesValido(15.6), 16, "arredonda ao dia mais próximo");
+
+  // Um dia 31 encosta ao último dia do mês, como faz o banco
+  eq(diaNoMes(31, "2026-02"), 28, "o dia 31 em fevereiro é 28");
+  eq(diaNoMes(31, "2024-02"), 29, "e 29 num ano bissexto");
+  eq(diaNoMes(31, "2026-04"), 30, "e 30 em abril");
+  eq(diaNoMes(15, "2026-07"), 15, "um dia que existe fica igual");
+  eq(diaNoMes("", "2026-07"), 0, "sem dia não há dia");
+
+  var guardado = JSON.stringify(S);
+  S = estadoVazio(); MES = isoMes(hoje());
+  var cat = catPorNome("Alimentação");
+  S.recorrentes.push({id:"r1", tipo:"despesa", nome:"Renda", valor:600, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:1});
+  S.recorrentes.push({id:"r2", tipo:"despesa", nome:"Luz", valor:60, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:12});
+  S.recorrentes.push({id:"r3", tipo:"despesa", nome:"Sem dia", valor:99, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:""});
+  S.recorrentes.push({id:"r4", tipo:"rendimento", nome:"Salário", valor:1500, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:23});
+  var ev = eventosDoMes(MES);
+  eq(ev.dias.length, 3, "só as rubricas com dia entram na linha do mês");
+  eq(ev.dias[0].dia, 1, "ordenadas por dia");
+  eq(ev.dias[0].despesa, 600, "com o valor do dia");
+  eq(ev.totalDespesa, 660, "e o total só conta as despesas", 0.01);
+  eq(ev.totalRendimento, 1500, "os rendimentos contam à parte", 0.01);
+  ok(ev.dias.every(function(d){ return d.dia >= 1 && d.dia <= ev.ultimo; }),
+     "nenhum dia cai fora do mês");
+
+  // Uma compra planeada marcada entra no último dia
+  S.planeadas.push({id:"p1", nome:"Sofá", valor:800, categoriaId:cat, horizonte:12,
+    mes:MES, objetivoId:"", feitaEm:"", membroId:"", criadoEm:""});
+  var ev2 = eventosDoMes(MES);
+  var ultimoDia = ev2.dias[ev2.dias.length-1];
+  eq(ultimoDia.dia, ev2.ultimo, "a compra planeada cai no último dia do mês");
+  ok(ultimoDia.itens.some(function(i){ return /Sofá/.test(i.nome); }), "com o nome da compra");
+  // Uma compra já realizada não entra
+  S.planeadas[0].feitaEm = isoDia(hoje());
+  eq(eventosDoMes(MES).dias.length, 3, "uma compra já feita sai da linha do mês");
+
+  S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("previsão de fecho do mês");
+(function(){
+  var guardado = JSON.stringify(S);
+  var mesGuardado = MES;
+  S = estadoVazio(); MES = isoMes(hoje());
+  var cat = catPorNome("Alimentação");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+
+  // Sem movimentos não se prevê nada — melhor calar do que inventar
+  ok(preverFechoMes() === null, "sem movimentos não há previsão");
+
+  // Um mês a decorrer, com histórico regular atrás
+  for (var i = 1; i <= 4; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"h"+i, data:m+"-10", tipo:"despesa", descricao:"Gasto",
+      categoriaId:cat, membroId:"", valor:800});
+    S.movimentos.push({id:"hr"+i, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  S.movimentos.push({id:"a1", data:MES+"-02", tipo:"despesa", descricao:"Gasto",
+    categoriaId:cat, membroId:"", valor:300});
+  S.movimentos.push({id:"a2", data:MES+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+
+  var f = preverFechoMes();
+  ok(f != null, "com movimentos há previsão");
+  ok(f.dia >= 1 && f.dia <= f.ultimo, "o dia está dentro do mês", f.dia+"/"+f.ultimo);
+  eq(f.rendPrev - f.despPrev, f.saldoPrev, "o saldo previsto fecha as contas", 0.01);
+  ok(f.despPrev >= realMes(MES).desp - 0.01, "a despesa prevista nunca é menor do que a já feita");
+  ok(f.decorrido > 0 && f.decorrido <= 1, "a fração decorrida está entre 0 e 1", f.decorrido);
+  ok(f.margem >= 0, "a margem não é negativa", f.margem);
+  ok(f.mesesHistorico >= 2, "usou o histórico para a margem", f.mesesHistorico);
+  ok(isFinite(f.ritmoDia) && f.ritmoDia >= 0, "o ritmo diário é um número não negativo", f.ritmoDia);
+
+  // Num mês que não é o corrente não há previsão: o mês está fechado
+  MES = mesShift(isoMes(hoje()), -1);
+  ok(preverFechoMes() === null, "um mês passado não se prevê");
+  MES = mesShift(isoMes(hoje()), 1);
+  ok(preverFechoMes() === null, "nem um mês futuro");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("previsão: rubricas já lançadas não contam duas vezes");
+(function(){
+  /* «Lançar plano deste mês» cria um movimento por rubrica. Sem ligar o
+     movimento à rubrica, a previsão somava a rubrica outra vez ao que ela
+     própria gerou, e ainda tomava esse movimento por despesa variável —
+     inflando o ritmo diário. Era o caso de quem usa o botão de lançar. */
+  var guardado = JSON.stringify(S);
+  var mesGuardado = MES;
+  S = estadoVazio(); MES = isoMes(hoje());
+  var cat = catPorNome("Alimentação"), rest = catPorNome("Restauração");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  var hj = hoje().getDate();
+  var ultimo = new Date(+MES.split("-")[0], +MES.split("-")[1], 0).getDate();
+  var diaPassado = Math.max(1, hj - 3), diaFuturo = Math.min(ultimo, hj + 5);
+
+  S.recorrentes.push({id:"rp", tipo:"despesa", nome:"Já saiu", valor:200, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:diaPassado});
+  S.recorrentes.push({id:"rf", tipo:"despesa", nome:"Ainda falta", valor:300, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:diaFuturo});
+  S.recorrentes.push({id:"rs", tipo:"despesa", nome:"Sem dia nenhum", valor:80, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:""});
+  for (var i = 1; i <= 3; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"h"+i, data:m+"-10", tipo:"despesa", descricao:"G",
+      categoriaId:cat, membroId:"", valor:500});
+    S.movimentos.push({id:"hr"+i, data:m+"-01", tipo:"rendimento", descricao:"S",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  S.movimentos.push({id:"rend", data:MES+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+
+  // Antes de lançar: as três rubricas contam, incluindo a que não tem dia
+  var f1 = preverFechoMes();
+  eq(f1.fixasPorSair, 580, "por sair conta as três rubricas, com dia ou sem ele", 0.01);
+  eq(f1.despPrev, 580, "e a despesa prevista é a soma delas", 0.01);
+  eq(rubricasLancadas(MES).size, 0, "nenhuma está lançada ainda");
+
+  // Depois de lançar: os movimentos existem, e nada é contado duas vezes
+  S.movimentos.push({id:"m1", data:MES+"-"+String(diaPassado).padStart(2,"0"), tipo:"despesa",
+    descricao:"Já saiu", categoriaId:cat, membroId:"", valor:200});
+  S.movimentos.push({id:"m2", data:MES+"-"+String(diaFuturo).padStart(2,"0"), tipo:"despesa",
+    descricao:"Ainda falta", categoriaId:cat, membroId:"", valor:300});
+  S.movimentos.push({id:"m3", data:MES+"-02", tipo:"despesa",
+    descricao:"Sem dia nenhum", categoriaId:cat, membroId:"", valor:80});
+  limparCacheCredito();
+
+  eq(rubricasLancadas(MES).size, 3, "as três rubricas ficam ligadas aos seus movimentos");
+  var f2 = preverFechoMes();
+  eq(realMes(MES).desp, 580, "a despesa real é a soma dos movimentos", 0.01);
+  eq(f2.fixasPorSair, 0, "já não falta sair nada");
+  eq(f2.ritmoDia, 0, "e nada disto é despesa variável");
+  eq(f2.despPrev, 580, "a previsão continua a dizer 580 €, não 1160 €", 0.01);
+
+  // Lançamento parcial: só a renda lançada, e jantares por fora
+  S = estadoVazio(); MES = isoMes(hoje());
+  S.recorrentes.push({id:"r1", tipo:"despesa", nome:"Renda", valor:600, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:1});
+  S.recorrentes.push({id:"r2", tipo:"despesa", nome:"Luz", valor:90, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:"", dia:20});
+  for (i = 1; i <= 3; i++){
+    S.movimentos.push({id:"g"+i, data:mesShift(MES,-i)+"-10", tipo:"despesa", descricao:"G",
+      categoriaId:cat, membroId:"", valor:800});
+    S.movimentos.push({id:"gr"+i, data:mesShift(MES,-i)+"-01", tipo:"rendimento", descricao:"S",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  S.movimentos.push({id:"p1", data:MES+"-01", tipo:"despesa", descricao:"Renda",
+    categoriaId:cat, membroId:"", valor:600});
+  S.movimentos.push({id:"p2", data:MES+"-05", tipo:"despesa", descricao:"Jantares",
+    categoriaId:rest, membroId:"", valor:150});
+  S.movimentos.push({id:"p3", data:MES+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+
+  var lanc = rubricasLancadas(MES);
+  ok(lanc.has("r1"), "a renda lançada fica ligada");
+  ok(!lanc.has("r2"), "a luz por lançar continua por lançar");
+  var f3 = preverFechoMes();
+  eq(f3.fixasPorSair, 90, "falta sair só a luz", 0.01);
+  eq(f3.ritmoDia * hj, 150, "e a despesa variável são só os jantares", 0.5);
+  eq(f3.rendPrev - f3.despPrev, f3.saldoPrev, "as contas fecham", 0.01);
+
+  // O casamento é por descrição e valor: um valor diferente não casa
+  S.movimentos.push({id:"p4", data:MES+"-07", tipo:"despesa", descricao:"Luz",
+    categoriaId:cat, membroId:"", valor:45});
+  limparCacheCredito();
+  ok(!rubricasLancadas(MES).has("r2"), "um movimento com o mesmo nome mas outro valor não casa");
+
+  // E cada movimento casa com uma rubrica só
+  S.movimentos.push({id:"p5", data:MES+"-08", tipo:"despesa", descricao:"Renda",
+    categoriaId:cat, membroId:"", valor:600});
+  limparCacheCredito();
+  var l2 = rubricasLancadas(MES);
+  eq(l2.get("r1"), 600, "a renda conta uma vez, mesmo com dois movimentos iguais");
+  eq(l2.size, 1, "e não aparecem rubricas a mais");
+
+  // Uma rubrica de valor negativo não faz o mês fechar abaixo do já gasto
+  S = estadoVazio(); MES = isoMes(hoje());
+  S.recorrentes.push({id:"neg", tipo:"despesa", nome:"Estranha", valor:-5000,
+    frequencia:"mensal", ativo:true, categoriaId:cat, membroId:"", dia:""});
+  S.movimentos.push({id:"n1", data:MES+"-03", tipo:"despesa", descricao:"Real",
+    categoriaId:cat, membroId:"", valor:900});
+  S.movimentos.push({id:"n2", data:MES+"-01", tipo:"rendimento", descricao:"S",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+  var f4 = preverFechoMes();
+  ok(f4.fixasPorSair >= 0, "o que falta sair nunca é negativo", f4.fixasPorSair);
+  ok(f4.despPrev >= realMes(MES).desp - 0.01,
+     "e a previsão nunca fica abaixo do que já se gastou",
+     f4.despPrev + " vs " + realMes(MES).desp);
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("anomalias com sazonalidade");
+(function(){
+  var guardado = JSON.stringify(S);
+  var mesGuardado = MES;
+  S = estadoVazio();
+  // Julho, para o homólogo cair sempre no mesmo mês do calendário
+  MES = "2026-07";
+  var luz = catPorNome("Eletricidade e gás");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+
+  // Três anos de luz sazonal: 120 € no inverno, 55 € no verão. Três, e não
+  // dois, porque a base «sazonal» exige dois meses homólogos — com só um, a
+  // referência passa a «misto» de propósito, e é isso que se testa a seguir.
+  for (var k = 1; k <= 38; k++){
+    var m = mesShift(MES, -k);
+    var mes = parseInt(m.split("-")[1], 10);
+    var inverno = (mes <= 3 || mes >= 11);
+    S.movimentos.push({id:"lz"+k, data:m+"-12", tipo:"despesa", descricao:"Luz",
+      categoriaId:luz, membroId:"", valor: inverno ? 120 : 55});
+    S.movimentos.push({id:"rd"+k, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  // Julho corrente: 58 €, praticamente igual aos julhos anteriores
+  S.movimentos.push({id:"lzA", data:MES+"-12", tipo:"despesa", descricao:"Luz",
+    categoriaId:luz, membroId:"", valor:58});
+  S.movimentos.push({id:"rdA", data:MES+"-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+
+  var ref = esperadoCategoria(luz, MES);
+  ok(ref != null, "há referência para a categoria");
+  eq(ref.base, "sazonal", "com dois julhos anteriores, a base é sazonal");
+  eq(ref.esperado, 55, "e o esperado é o julho típico, não a média do ano");
+  ok(ref.n >= 2, "com pelo menos duas observações", ref.n);
+
+  // A mediana ingénua dos últimos seis meses misturaria o inverno
+  var recentes = [];
+  for (k = 1; k <= 6; k++){
+    var rr = realMes(mesShift(MES, -k));
+    if (rr.rend > 0 || rr.desp > 0) recentes.push(rr.porCat[luz] || 0);
+  }
+  var medIngenua = mediana(recentes);
+  ok(medIngenua > ref.esperado, "a mediana recente é enviesada pelo inverno",
+     medIngenua + " vs " + ref.esperado);
+
+  // E por isso a luz de verão não é anomalia — era com a mediana ingénua
+  var an = anomaliasMes(MES);
+  ok(!an.some(function(a){ return a.cat.id === luz; }),
+     "a luz de verão não é anomalia com sazonalidade");
+  ok(Math.abs((58 - medIngenua) / medIngenua * 100) >= ANOMALIA_PCT,
+     "mas seria falso alarme sem ela",
+     Math.round((58 - medIngenua) / medIngenua * 100) + "%");
+
+  // Num mês de inverno, o inverno também é normal. O ciclo acima já pôs
+  // 120 € em janeiro de 2026 — não se acrescenta nada, senão somava-se ao
+  // que já lá está e o mês passava a ser mesmo uma anomalia.
+  MES = "2026-01";
+  eq(realMes(MES).porCat[luz], 120, "janeiro tem a luz de inverno que o ciclo criou");
+  var refI = esperadoCategoria(luz, MES);
+  eq(refI.base, "sazonal", "em janeiro a base também é sazonal");
+  eq(refI.esperado, 120, "e o esperado é o janeiro típico");
+  ok(!anomaliasMes(MES).some(function(a){ return a.cat.id === luz; }),
+     "a luz de inverno também não é anomalia");
+
+  // Uma categoria que dobra a sério é anomalia
+  MES = "2026-07";
+  var rest = catPorNome("Restauração");
+  for (k = 1; k <= 38; k++){
+    S.movimentos.push({id:"rs"+k, data:mesShift(MES,-k)+"-20", tipo:"despesa",
+      descricao:"Jantar", categoriaId:rest, membroId:"", valor:90});
+  }
+  S.movimentos.push({id:"rsA", data:MES+"-20", tipo:"despesa", descricao:"Jantares",
+    categoriaId:rest, membroId:"", valor:210});
+  limparCacheCredito();
+  var an2 = anomaliasMes(MES);
+  var aRest = an2.filter(function(a){ return a.cat.id === rest; })[0];
+  ok(aRest != null, "uma categoria que mais que dobra é anomalia");
+  if (aRest){
+    ok(aRest.acima, "marcada como acima do habitual");
+    ok(aRest.pct > 100, "com o desvio calculado", Math.round(aRest.pct)+"%");
+    eq(aRest.gasto, 210, "o gasto é o real");
+    eq(aRest.esperado, 90, "e o esperado é o habitual do mês");
+  }
+  // A dupla fasquia: muita percentagem em poucos euros não conta
+  var cafe = catPorNome("Restauração");
+  ok(ANOMALIA_EUR >= 10, "há uma fasquia absoluta em euros", ANOMALIA_EUR);
+  ok(ANOMALIA_PCT >= 20, "e uma fasquia relativa", ANOMALIA_PCT);
+  ok(an2.every(function(a){ return Math.abs(a.dif) >= ANOMALIA_EUR; }),
+     "toda a anomalia passa a fasquia em euros");
+  ok(an2.every(function(a){ return Math.abs(a.pct) >= ANOMALIA_PCT; }),
+     "e a fasquia em percentagem");
+  // Ordenadas pelo que mais pesa em euros
+  for (var i = 1; i < an2.length; i++){
+    ok(Math.abs(an2[i-1].dif) >= Math.abs(an2[i].dif), "ordenadas por desvio absoluto");
+  }
+  // Com um único mês homólogo, a base é «misto»: um ano não faz padrão
+  // sazonal, mas é informação a mais e entra na mistura.
+  S = estadoVazio(); MES = "2026-07";
+  for (k = 1; k <= 14; k++){
+    S.movimentos.push({id:"u"+k, data:mesShift(MES,-k)+"-12", tipo:"despesa", descricao:"Luz",
+      categoriaId:luz, membroId:"", valor: 60});
+    S.movimentos.push({id:"ur"+k, data:mesShift(MES,-k)+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:2000});
+  }
+  S.movimentos.push({id:"uA", data:MES+"-12", tipo:"despesa", descricao:"Luz",
+    categoriaId:luz, membroId:"", valor:62});
+  limparCacheCredito();
+  var refM = esperadoCategoria(luz, MES);
+  eq(refM.base, "misto", "com um só homólogo a base é misto");
+  ok(refM.n > 2, "e usa mais observações do que o homólogo sozinho", refM.n);
+  ok(BASE_ANOMALIA[refM.base] != null, "cada base tem descrição em palavras");
+  Object.keys(BASE_ANOMALIA).forEach(function(b){
+    ok(typeof BASE_ANOMALIA[b] === "string" && BASE_ANOMALIA[b].length > 5,
+       "a base «"+b+"» explica-se em palavras");
+  });
+
+  // Sem histórico não há referência, e portanto não há anomalia
+  S = estadoVazio(); MES = isoMes(hoje());
+  S.movimentos.push({id:"so1", data:MES+"-05", tipo:"despesa", descricao:"Único",
+    categoriaId:luz, membroId:"", valor:500});
+  limparCacheCredito();
+  ok(esperadoCategoria(luz, MES) === null, "sem meses anteriores não há esperado");
+  eq(anomaliasMes(MES).length, 0, "e sem esperado não há anomalias");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("subscrições, inflação pessoal e medianas");
+(function(){
+  var guardado = JSON.stringify(S);
+  var mesGuardado = MES;
+
+  // Mediana
+  eq(mediana([]), 0, "a mediana de nada é zero");
+  eq(mediana([5]), 5, "de um só valor é ele próprio");
+  eq(mediana([1,3]), 2, "de dois é a média deles");
+  eq(mediana([1,2,3]), 2, "de três ímpares é o do meio");
+  eq(mediana([1,2,3,10]), 2.5, "e não se deixa arrastar pelo extremo");
+  eq(mediana([3,1,2]), 2, "ordena antes de escolher");
+  eq(mediana([1,NaN,3]), 2, "ignora o que não é número");
+
+  S = estadoVazio(); MES = isoMes(hoje());
+  var catSub = catPorNome("Subscrições");
+  ["Netflix","Spotify","Nuvem"].forEach(function(n, i){
+    S.recorrentes.push({id:"s"+i, tipo:"despesa", nome:n, valor:[8.99,6.99,4.99][i],
+      frequencia:"mensal", ativo:true, categoriaId:catSub, membroId:"", dia:15});
+  });
+  // Uma despesa grande não é subscrição
+  S.recorrentes.push({id:"big", tipo:"despesa", nome:"Renda", valor:700,
+    frequencia:"mensal", ativo:true, categoriaId:catPorNome("Habitação"), membroId:"", dia:1});
+  // Nem uma anual
+  S.recorrentes.push({id:"an", tipo:"despesa", nome:"Seguro", valor:40,
+    frequencia:"anual", ativo:true, categoriaId:catPorNome("Seguros"), membroId:"", dia:""});
+  limparCacheCredito();
+
+  var subs = subscricoes();
+  eq(subs.length, 3, "só as mensais pequenas contam como subscrição");
+  ok(subs.every(function(x){ return x.mensal <= SUBSCRICAO_TETO; }), "todas abaixo do tecto");
+  eq(subs[0].anual, subs[0].mensal * 12, "o anual é o mensal × 12", 0.01);
+  ok(subs[0].anual >= subs[subs.length-1].anual, "ordenadas pelo custo anual");
+  var totalAno = subs.reduce(function(s,x){ return s + x.anual; }, 0);
+  eq(totalAno, (8.99+6.99+4.99)*12, "o total ao ano soma as três", 0.01);
+
+  // Inflação pessoal
+  S = estadoVazio(); MES = "2026-07";
+  var cat = catPorNome("Alimentação");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  ok(inflacaoPessoal(MES) === null, "sem mês homólogo não há inflação pessoal");
+  S.movimentos.push({id:"i1", data:"2025-07-05", tipo:"despesa", descricao:"Compras",
+    categoriaId:cat, membroId:"", valor:400});
+  S.movimentos.push({id:"i2", data:"2026-07-05", tipo:"despesa", descricao:"Compras",
+    categoriaId:cat, membroId:"", valor:440});
+  S.movimentos.push({id:"i3", data:"2025-07-01", tipo:"rendimento", descricao:"Salário",
+    categoriaId:catR, membroId:"", valor:2000});
+  limparCacheCredito();
+  var inf = inflacaoPessoal(MES);
+  ok(inf != null, "com os dois meses há inflação pessoal");
+  eq(inf.taxa, 10, "400 € para 440 € é 10%", 0.01);
+  eq(inf.mesAnterior, "2025-07", "compara com o mesmo mês do ano anterior");
+  eq(inf.nCategorias, 1, "com uma categoria em comum");
+  // Uma categoria só num dos meses não entra: não há variação a medir
+  S.movimentos.push({id:"i4", data:"2026-07-06", tipo:"despesa", descricao:"Nova",
+    categoriaId:catPorNome("Restauração"), membroId:"", valor:100});
+  limparCacheCredito();
+  eq(inflacaoPessoal(MES).nCategorias, 1, "uma categoria nova não entra na inflação");
+
+  // A ponderação é pelo peso: a categoria maior manda mais
+  S = estadoVazio(); MES = "2026-07";
+  var c1 = catPorNome("Alimentação"), c2 = catPorNome("Restauração");
+  S.movimentos.push({id:"p1", data:"2025-07-05", tipo:"despesa", descricao:"A", categoriaId:c1, membroId:"", valor:900});
+  S.movimentos.push({id:"p2", data:"2026-07-05", tipo:"despesa", descricao:"A", categoriaId:c1, membroId:"", valor:900});
+  S.movimentos.push({id:"p3", data:"2025-07-06", tipo:"despesa", descricao:"B", categoriaId:c2, membroId:"", valor:50});
+  S.movimentos.push({id:"p4", data:"2026-07-06", tipo:"despesa", descricao:"B", categoriaId:c2, membroId:"", valor:100});
+  limparCacheCredito();
+  var inf2 = inflacaoPessoal(MES);
+  ok(inf2.taxa < 20, "a categoria pequena a dobrar não dobra a inflação toda", inf2.taxa);
+  ok(inf2.taxa > 0, "mas também não a ignora", inf2.taxa);
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("sequências, património no tempo e plano de corte");
+(function(){
+  var guardado = JSON.stringify(S);
+  var mesGuardado = MES;
+  S = estadoVazio(); MES = isoMes(hoje());
+  var cat = catPorNome("Alimentação");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+
+  eq(sequencias().length, 0, "sem dados não há sequências");
+
+  // Cinco meses com saldo positivo
+  for (var i = 1; i <= 5; i++){
+    var m = mesShift(MES, -i);
+    S.movimentos.push({id:"s"+i, data:m+"-10", tipo:"despesa", descricao:"Gasto",
+      categoriaId:cat, membroId:"", valor:500});
+    S.movimentos.push({id:"r"+i, data:m+"-01", tipo:"rendimento", descricao:"Salário",
+      categoriaId:catR, membroId:"", valor:1500});
+  }
+  limparCacheCredito();
+  var seqs = sequencias();
+  var saldo = seqs.filter(function(s){ return /saldo positivo/.test(s.txt); })[0];
+  ok(saldo != null, "há sequência de saldo positivo");
+  eq(saldo.n, 5, "com cinco meses");
+
+  // Um mês negativo pelo meio quebra a contagem
+  S.movimentos.push({id:"neg", data:mesShift(MES,-3)+"-15", tipo:"despesa",
+    descricao:"Estouro", categoriaId:cat, membroId:"", valor:3000});
+  limparCacheCredito();
+  var saldo2 = sequencias().filter(function(s){ return /saldo positivo/.test(s.txt); })[0];
+  eq(saldo2.n, 2, "um mês em défice interrompe a sequência");
+
+  // Meses fechados de seguida
+  S.fechados[mesShift(MES,-1)] = {em: isoDia(hoje())};
+  S.fechados[mesShift(MES,-2)] = {em: isoDia(hoje())};
+  var fech = sequencias().filter(function(s){ return /fechados/.test(s.txt); })[0];
+  ok(fech != null, "há sequência de meses fechados");
+  eq(fech.n, 2, "com dois meses");
+  // Um buraco quebra
+  delete S.fechados[mesShift(MES,-1)];
+  ok(!sequencias().some(function(s){ return /fechados/.test(s.txt); }),
+     "um mês por fechar quebra a sequência");
+
+  // Objetivos atingidos entram como marco
+  S.objetivos.push({id:"o1", nome:"Fundo", alvo:1000, atual:1000, ativoId:"", prazo:"", cor:"#000", celebrado:true});
+  ok(sequencias().some(function(s){ return /objetivo/.test(s.txt); }), "um objetivo atingido é marco");
+
+  // Património: instantâneos e a linha do stock
+  var d = registarPatrimonio(MES);
+  eq(d.mes, MES, "o instantâneo é do mês pedido");
+  eq(d.ativo - d.divida, d.liquido, "e fecha: ativo − dívida = líquido", 0.01);
+  eq(S.patrimonioHist.length, 1, "guardou um instantâneo");
+  registarPatrimonio(MES);
+  eq(S.patrimonioHist.length, 1, "guardar duas vezes no mesmo mês não duplica");
+  registarPatrimonio(mesShift(MES, -1));
+  eq(S.patrimonioHist.length, 2, "um mês diferente acrescenta");
+  ok(S.patrimonioHist[0].mes < S.patrimonioHist[1].mes, "e ficam por ordem de mês");
+
+  // Plano de corte
+  S = estadoVazio(); MES = isoMes(hoje());
+  var desejo1 = catPorNome("Restauração"), desejo2 = catPorNome("Lazer e cultura");
+  var neces = catPorNome("Alimentação"), juros = catPorNome("Juros de crédito");
+  var poup = S.categorias.filter(function(c){ return c.grupo === "poupanca" && c.tipo === "despesa"; })[0];
+  S.movimentos.push({id:"d1", data:MES+"-05", tipo:"despesa", descricao:"Jantares", categoriaId:desejo1, membroId:"", valor:200});
+  S.movimentos.push({id:"d2", data:MES+"-06", tipo:"despesa", descricao:"Cinema", categoriaId:desejo2, membroId:"", valor:100});
+  S.movimentos.push({id:"n1", data:MES+"-07", tipo:"despesa", descricao:"Compras", categoriaId:neces, membroId:"", valor:600});
+  S.movimentos.push({id:"j1", data:MES+"-08", tipo:"despesa", descricao:"Juros", categoriaId:juros, membroId:"", valor:300});
+  if (poup) S.movimentos.push({id:"pp", data:MES+"-09", tipo:"despesa", descricao:"Poupança", categoriaId:poup.id, membroId:"", valor:250});
+  S.movimentos.push({id:"rr", data:MES+"-01", tipo:"rendimento", descricao:"Salário", categoriaId:catR, membroId:"", valor:2500});
+  limparCacheCredito();
+
+  ok(planoDeCorte(0) === null, "cortar zero não é plano");
+  ok(planoDeCorte(-50) === null, "nem cortar negativo");
+
+  var p60 = planoDeCorte(60);
+  ok(p60 != null, "há plano para 60 €");
+  eq(p60.conseguido, 60, "que atinge a meta", 0.5);
+  ok(p60.atingivel, "e diz que é atingível");
+  ok(p60.soDesejos, "60 € cabem só nos desejos");
+  ok(p60.linhas.every(function(x){ return x.cat.grupo === "desejos"; }), "nenhuma necessidade tocada");
+
+  var p400 = planoDeCorte(400);
+  ok(!p400.soDesejos, "400 € já exigem necessidades");
+  ok(p400.bolsasUsadas.indexOf("desejos") === 0, "mas os desejos vêm primeiro");
+  var iNec = p400.linhas.findIndex(function(x){ return x.cat.grupo === "necessidades"; });
+  var iDes = p400.linhas.findIndex(function(x){ return x.cat.grupo === "desejos"; });
+  ok(iDes >= 0 && iDes < iNec, "e aparecem antes na lista", iDes+" < "+iNec);
+
+  // Nunca corta poupança, juros, prestações ou impostos
+  [p60, p400, planoDeCorte(5000)].forEach(function(p){
+    ok(p.linhas.every(function(x){ return (x.cat.grupo || "") !== "poupanca"; }),
+       "o plano nunca corta poupança");
+    ok(p.linhas.every(function(x){ return CATS_NAO_CORTAVEIS.indexOf(x.cat.nome) < 0; }),
+       "nem juros, prestações ou impostos");
+    ok(p.linhas.every(function(x){ return x.corte <= x.gasto * CORTE_MAX_FRACAO + 0.01; }),
+       "nem deixa nenhuma categoria abaixo de metade");
+    ok(p.conseguido <= p.meta + 0.5, "nem corta mais do que a meta", p.conseguido+" vs "+p.meta);
+  });
+
+  // Uma meta impossível é reportada como impossível, não fingida
+  var pImp = planoDeCorte(100000);
+  ok(!pImp.atingivel, "uma meta impossível não se finge atingida");
+  ok(pImp.conseguido > 0, "mas mostra-se quanto dá", pImp.conseguido);
+
+  // Limites pelo histórico
+  S = estadoVazio(); MES = isoMes(hoje());
+  ok(medianaCategoria(cat, 6) === null, "sem dois meses não há mediana de categoria");
+  for (i = 1; i <= 4; i++){
+    S.movimentos.push({id:"m"+i, data:mesShift(MES,-i)+"-10", tipo:"despesa",
+      descricao:"Compras", categoriaId:cat, membroId:"", valor:[300,320,310,900][i-1]});
+  }
+  limparCacheCredito();
+  var med = medianaCategoria(cat, 6);
+  ok(med != null, "com quatro meses há mediana");
+  eq(med.n, 4, "de quatro observações");
+  eq(med.valor, 315, "e o mês de 900 € não a arrasta", med.valor);
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("provisões, saúde financeira e alavancas do défice");
+(function(){
+  var guardado = JSON.stringify(S), mesGuardado = MES;
+  S = estadoVazio(); MES = "2026-07";
+  var cat = catPorNome("Seguros");
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+
+  // Próxima ocorrência de uma rubrica não mensal
+  var anual = {id:"a1", tipo:"despesa", nome:"Seguro auto", valor:600, frequencia:"anual",
+    ativo:true, categoriaId:cat, membroId:"", inicio:"2026-03-01"};
+  S.recorrentes.push(anual);
+  eq(proximaOcorrencia(anual, "2026-03"), "2026-03", "no mês da âncora, é esse mês");
+  eq(proximaOcorrencia(anual, "2026-04"), "2027-03", "no mês seguinte, é daqui a onze");
+  eq(proximaOcorrencia(anual, "2026-09"), "2027-03", "a meio do ciclo, o próximo março");
+  var trim = {id:"t1", tipo:"despesa", nome:"Água", valor:90, frequencia:"trimestral",
+    ativo:true, categoriaId:cat, membroId:"", inicio:"2026-01-01"};
+  S.recorrentes.push(trim);
+  eq(proximaOcorrencia(trim, "2026-02"), "2026-04", "trimestral salta de três em três");
+  eq(proximaOcorrencia(trim, "2026-04"), "2026-04", "e acerta no mês do ciclo");
+  var mensal = {id:"m1", tipo:"despesa", nome:"Renda", valor:700, frequencia:"mensal",
+    ativo:true, categoriaId:cat, membroId:""};
+  eq(proximaOcorrencia(mensal, "2026-05"), "2026-05", "uma mensal é sempre este mês");
+
+  var pr = provisoes("2026-07");
+  ok(pr.linhas.length === 2, "só as não mensais entram nas provisões", pr.linhas.length);
+  ok(pr.linhas.every(function(x){ return x.devia >= 0 && x.devia <= x.total + 0.01; }),
+     "o provisionado nunca passa o total da rubrica nem fica negativo");
+  ok(pr.linhas.every(function(x){ return x.porMes > 0 && x.porMes <= x.total; }),
+     "a quota mensal é positiva e menor do que o total");
+  eq(pr.porMes, 600/12 + 90/3, "a provisão mensal soma as quotas de cada rubrica", 0.01);
+  eq(pr.doze, 600 + 90*4, "e o custo anual soma as ocorrências do ano", 0.01);
+  ok(pr.devia <= pr.linhas.reduce(function(s,x){ return s + x.total; }, 0) + 0.01,
+     "o total a ter de parte nunca passa a soma das rubricas");
+  ok(pr.disponivel <= pr.liquidez + 0.01, "o disponível nunca passa a liquidez");
+
+  // Saúde financeira
+  S = estadoVazio(); MES = isoMes(hoje());
+  var s0 = saudeFinanceira();
+  ok(s0.total >= 0 && s0.total <= 100, "a pontuação vive entre 0 e 100", s0.total);
+  eq(COMPONENTES_SAUDE.reduce(function(a,c){ return a + c.peso; }, 0), 100,
+     "os pesos dos componentes somam 100");
+  ok(s0.partes.length === COMPONENTES_SAUDE.length, "todos os componentes são medidos");
+  ok(s0.partes.every(function(x){ return x.nota >= 0 && x.nota <= 1; }),
+     "cada nota fica entre 0 e 1");
+  ok(s0.partes.every(function(x){ return x.pontos <= x.peso + 0.01; }),
+     "e nenhum componente dá mais pontos do que o seu peso");
+  ok(["Sólida","Razoável","Frágil","Em risco"].indexOf(s0.nivel.lbl) >= 0,
+     "o nível tem nome", s0.nivel.lbl);
+
+  // Um orçamento saudável pontua mais do que um em apuros
+  S = estadoVazio(); MES = isoMes(hoje());
+  var catAli = catPorNome("Alimentação");
+  S.ativos.push({id:"liq", nome:"Conta", classe:"corrente", atual:20000, aquisicao:20000,
+    encargos:[], rendimentos:[], aportes:[]});
+  S.movimentos.push({id:"r1", data:MES+"-01", tipo:"rendimento", descricao:"S", categoriaId:catR, membroId:"", valor:3000});
+  S.movimentos.push({id:"d1", data:MES+"-05", tipo:"despesa", descricao:"G", categoriaId:catAli, membroId:"", valor:1500});
+  limparCacheCredito();
+  var bom = saudeFinanceira().total;
+  S.ativos = [];
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "d1"; });
+  S.movimentos.push({id:"d2", data:MES+"-05", tipo:"despesa", descricao:"G", categoriaId:catAli, membroId:"", valor:2950});
+  limparCacheCredito();
+  var mau = saudeFinanceira().total;
+  ok(bom > mau, "um orçamento com reserva e poupança pontua mais", bom+" vs "+mau);
+
+  // A taxa de esforço até 20% não penaliza
+  var comp = COMPONENTES_SAUDE.filter(function(c){ return c.k === "esforco"; })[0];
+  ok(comp != null, "há componente de esforço com créditos");
+
+  // Alavancas do défice
+  S = estadoVazio(); MES = isoMes(hoje());
+  S.movimentos.push({id:"rr", data:MES+"-01", tipo:"rendimento", descricao:"S", categoriaId:catR, membroId:"", valor:1000});
+  S.movimentos.push({id:"dd", data:MES+"-05", tipo:"despesa", descricao:"G", categoriaId:catPorNome("Restauração"), membroId:"", valor:1600});
+  limparCacheCredito();
+  var al = alavancasDefice();
+  ok(al != null, "com o mês em défice há alavancas");
+  if (al){
+    ok(al.falta > 0, "e um valor em falta", al.falta);
+    ok(al.alavancas.length > 0, "com pelo menos uma alavanca");
+    ok(al.alavancas.every(function(x){ return x.valor >= 0 && isFinite(x.valor); }),
+       "cada alavanca vale um número não negativo");
+    for (var i = 1; i < al.alavancas.length; i++)
+      ok(al.alavancas[i-1].valor >= al.alavancas[i].valor, "ordenadas pela que mais rende");
+  }
+  // Com saldo positivo não há cartão nenhum
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "dd"; });
+  limparCacheCredito();
+  ok(alavancasDefice() === null, "sem défice não há alavancas a propor");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("saúde financeira: melhorar nunca baixa a nota");
+(function(){
+  /* A propriedade que dá sentido à pontuação: se um componente melhora e
+     nada mais muda, a nota não pode descer. Uma fórmula que falhe isto
+     manda a pessoa na direção errada. */
+  var guardado = JSON.stringify(S), mesGuardado = MES;
+  var catAli, catR;
+
+  function cenarioBase(){
+    S = estadoVazio(); MES = isoMes(hoje());
+    catAli = catPorNome("Alimentação");
+    catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+    S.movimentos.push({id:"r", data:MES+"-01", tipo:"rendimento", descricao:"S",
+      categoriaId:catR, membroId:"", valor:2000});
+    S.movimentos.push({id:"d", data:MES+"-05", tipo:"despesa", descricao:"G",
+      categoriaId:catAli, membroId:"", valor:1800});
+    limparCacheCredito();
+  }
+
+  // Mais reserva não pode baixar a nota
+  cenarioBase();
+  var semReserva = saudeFinanceira().total;
+  S.ativos.push({id:"liq", nome:"Conta", classe:"corrente", atual:12000, aquisicao:12000,
+    encargos:[], rendimentos:[], aportes:[]});
+  limparCacheCredito();
+  var comReserva = saudeFinanceira().total;
+  ok(comReserva >= semReserva, "juntar reserva não baixa a nota", semReserva+" → "+comReserva);
+  ok(comReserva > semReserva, "e melhora-a mesmo", semReserva+" → "+comReserva);
+
+  // Poupar mais não pode baixar a nota
+  cenarioBase();
+  var poucaPoupanca = saudeFinanceira().total;
+  S.movimentos = S.movimentos.filter(function(m){ return m.id !== "d"; });
+  S.movimentos.push({id:"d2", data:MES+"-05", tipo:"despesa", descricao:"G",
+    categoriaId:catAli, membroId:"", valor:1400});
+  limparCacheCredito();
+  ok(saudeFinanceira().total >= poucaPoupanca, "gastar menos não baixa a nota",
+     poucaPoupanca+" → "+saudeFinanceira().total);
+
+  // Menos crédito não pode baixar a nota
+  cenarioBase();
+  S.creditos.push({id:"cr", nome:"C", capital:100000, prazoMeses:360, inicio:mesShift(MES,-12)+"-01",
+    tipoTaxa:"fixa", taxaAnual:4, seguroMensal:20, ativoId:"",
+    categoriaJurosId:"", categoriaCapitalId:"", categoriaSeguroId:""});
+  limparCacheCredito();
+  var comCredito = saudeFinanceira().total;
+  S.creditos = [];
+  limparCacheCredito();
+  ok(saudeFinanceira().total >= comCredito, "sem créditos a nota não desce",
+     comCredito+" → "+saudeFinanceira().total);
+
+  // Definir limites não pode baixar a nota
+  cenarioBase();
+  var semLimites = saudeFinanceira().total;
+  S.categorias.filter(function(c){ return c.tipo === "despesa"; })
+    .forEach(function(c){ S.limites[c.id] = 500; });
+  limparCacheCredito();
+  ok(saudeFinanceira().total >= semLimites, "definir limites não baixa a nota",
+     semLimites+" → "+saudeFinanceira().total);
+
+  // A taxa de esforço até 20% tem nota cheia — o cartão dos créditos chama
+  // «dentro do razoável» a 33%, e penalizar desde 0% contradizia-o
+  cenarioBase();
+  var esf = COMPONENTES_SAUDE.filter(function(c){ return c.k === "esforco"; })[0];
+  S.creditos.push({id:"c2", nome:"C", capital:20000, prazoMeses:120, inicio:mesShift(MES,-6)+"-01",
+    tipoTaxa:"fixa", taxaAnual:3, seguroMensal:0, ativoId:"",
+    categoriaJurosId:"", categoriaCapitalId:"", categoriaSeguroId:""});
+  limparCacheCredito();
+  var m = esf.medir();
+  ok(m.valor > 0, "há taxa de esforço a medir", m.valor);
+  if (m.valor <= 20) eq(m.nota, 1, "até 20% de esforço, a nota é cheia");
+  ok(m.nota >= 0 && m.nota <= 1, "e sempre entre 0 e 1");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("cifra: base64 em blocos e falha fechada");
+(function(){
+  /* Regressão: `String.fromCharCode.apply` com o array inteiro rebentava a
+     pilha, e um orçamento com anos de movimentos chega lá — falhava
+     justamente a quem mais dados tem para proteger. */
+  var grande = new Uint8Array(600000);
+  for (var i = 0; i < grande.length; i++) grande[i] = i % 256;
+  var texto;
+  try { texto = b64.para(grande.buffer); }
+  catch(e){ ok(false, "base64 de 600 KB não rebenta a pilha", e.message); texto = ""; }
+  ok(texto.length > 0, "base64 de um buffer grande produz texto", texto.length);
+  var volta = b64.de(texto);
+  eq(volta.length, grande.length, "e volta com o mesmo comprimento");
+  var igual = true;
+  for (i = 0; i < grande.length; i += 997) if (volta[i] !== grande[i]) igual = false;
+  ok(igual, "com os mesmos bytes");
+
+  // Buffers pequenos e vazios continuam a funcionar
+  eq(b64.de(b64.para(new Uint8Array([]).buffer)).length, 0, "um buffer vazio roda vazio");
+  var tres = new Uint8Array([0, 127, 255]);
+  var t2 = b64.de(b64.para(tres.buffer));
+  ok(t2[0] === 0 && t2[1] === 127 && t2[2] === 255, "e os extremos de byte sobrevivem");
+
+  // O pacote declara o que é, e não deixa passar o que não é
+  ok(!ehPacoteCifrado(null), "nulo não é pacote");
+  ok(!ehPacoteCifrado({formato:CIFRA_MARCA}), "sem sal nem dados também não");
+  ok(ehPacoteCifrado({formato:CIFRA_MARCA, sal:"a", iv:"b", dados:"c"}), "com tudo, é");
+})();
+
+G("eventos de vida — o orçamento noutra vida");
+(function(){
+  var guardado = JSON.stringify(S), mesGuardado = MES;
+  S = estadoVazio(); MES = isoMes(hoje());
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  var catAli = catPorNome("Alimentação");
+  S.recorrentes.push({id:"rd", tipo:"rendimento", nome:"Salário", valor:2500, frequencia:"mensal",
+    ativo:true, categoriaId:catR, membroId:""});
+  S.recorrentes.push({id:"dp", tipo:"despesa", nome:"Compras", valor:600, frequencia:"mensal",
+    ativo:true, categoriaId:catAli, membroId:""});
+  S.ativos.push({id:"liq", nome:"Conta", classe:"corrente", atual:15000, aquisicao:15000,
+    encargos:[], rendimentos:[], aportes:[]});
+  limparCacheCredito();
+  var base = planoMes(MES);
+
+  // Todos os eventos têm a forma esperada
+  Object.keys(EVENTOS_VIDA).forEach(function(k){
+    var ev = EVENTOS_VIDA[k];
+    ok(typeof ev.lbl === "string" && ev.lbl.length > 0, k+": tem nome");
+    ok(typeof ev.icone === "string" && ev.icone.length > 0, k+": tem ícone");
+    ok(typeof ev.desc === "string" && ev.desc.length > 10, k+": explica-se");
+    ok(Array.isArray(ev.params) && ev.params.length > 0, k+": tem parâmetros");
+    ev.params.forEach(function(p){
+      ok(p.k && p.lbl, k+"."+p.k+": parâmetro identificado");
+      ok(p.valor >= p.min && p.valor <= p.max, k+"."+p.k+": o valor por omissão está no intervalo",
+         p.valor+" em ["+p.min+","+p.max+"]");
+      ok(p.passo > 0, k+"."+p.k+": tem passo positivo");
+    });
+    // Montar não rebenta e devolve mexidas com tipo conhecido
+    var mex = ev.montar(paramsEvento(k), mesShift(MES, 1));
+    ok(Array.isArray(mex) && mex.length > 0, k+": montar produz mexidas");
+    mex.forEach(function(m){
+      ok(["despesa","rendimento","rendimentoFixo","pontual","fim"].indexOf(m.tipo) >= 0,
+         k+": mexida de tipo conhecido", m.tipo);
+    });
+  });
+
+  // Sem eventos, o cenário é o plano
+  var p0 = planoComEventos(MES, []);
+  eq(p0.rend, base.rend, "sem eventos o rendimento é o mesmo", 0.01);
+  eq(p0.desp, base.desp, "e a despesa também", 0.01);
+  eq(p0.pontual, 0, "e não há pontuais");
+
+  // Um evento antes de começar não mexe em nada
+  var evs = [{tipo:"filho", mes: mesShift(MES, 3), params: paramsEvento("filho")}];
+  var antes = planoComEventos(MES, evs);
+  eq(antes.desp, base.desp, "antes do mês de início, a despesa não muda", 0.01);
+  var depois = planoComEventos(mesShift(MES, 3), evs);
+  ok(depois.desp > base.desp, "no mês do início, a despesa sobe", depois.desp+" vs "+base.desp);
+  eq(depois.rend - depois.desp, depois.saldo, "e o saldo do cenário fecha", 0.01);
+
+  // Tempo parcial corta a percentagem certa
+  var tp = [{tipo:"tempoParcial", mes: MES, params:{percentagem: 80}}];
+  var cp = planoComEventos(MES, tp);
+  eq(base.rend - cp.rend, base.rend * 0.2, "80% de trabalho tira 20% do rendimento", 0.01);
+
+  // Desemprego acaba quando acaba
+  var de = [{tipo:"desemprego", mes: MES, params:{meses: 3, subsidio: 800}}];
+  var m0 = planoComEventos(MES, de);
+  var m4 = planoComEventos(mesShift(MES, 4), de);
+  ok(m0.rend < base.rend, "durante o desemprego o rendimento cai");
+  eq(m4.rend, base.rend, "e ao quarto mês volta ao normal", 0.01);
+
+  // Os pontuais caem uma vez só, no mês certo
+  var carro = [{tipo:"carro", mes: mesShift(MES,1), params: paramsEvento("carro")}];
+  eq(planoComEventos(MES, carro).pontual, 0, "o pontual não cai antes do mês");
+  ok(planoComEventos(mesShift(MES,1), carro).pontual > 0, "cai no mês do evento");
+  eq(planoComEventos(mesShift(MES,2), carro).pontual, 0, "e não se repete no mês seguinte");
+
+  // A tesouraria do cenário acumula, como a real
+  var t = tesourariaCenario(24, evs);
+  eq(t.length, 24, "a tesouraria do cenário projeta o horizonte pedido");
+  for (var i = 1; i < t.length; i++)
+    ok(Math.abs(t[i].acumulado - (t[i-1].acumulado + t[i].saldo)) < 0.02,
+       "e acumula mês a mês");
+  ok(t.every(function(x){ return isFinite(x.acumulado); }), "com números finitos");
+
+  // A comparação usa o mês em que o cenário está em pleno
+  var c = compararCenario(evs, 24);
+  eq(c.mesRegime, mesShift(MES, 3), "o regime é o mais tardio dos inícios");
+  eq(c.rendDepois - c.despDepois, c.saldoDepois, "as contas do cenário fecham", 0.01);
+  eq(c.real.length, c.cen.length, "as duas séries têm o mesmo comprimento");
+  ok(c.detalhe.length > 0, "e há detalhe do que muda");
+  ok(c.detalhe.every(function(d){ return d.nome && isFinite(d.valor); }),
+     "cada linha do detalhe tem nome e valor");
+
+  // Dois eventos somam-se
+  var dois = [{tipo:"filho", mes: MES, params: paramsEvento("filho")},
+              {tipo:"carro", mes: MES, params: paramsEvento("carro")}];
+  var c2 = compararCenario(dois, 24);
+  var so1 = compararCenario([dois[0]], 24);
+  ok(c2.pontualTotal > so1.pontualTotal, "dois eventos trazem mais encargos pontuais");
+
+  // Nada disto toca nos dados
+  var estadoAgora = JSON.stringify(S);
+  compararCenario(dois, 36);
+  eq(JSON.stringify(S), estadoAgora, "simular não altera o estado");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
+G("retrato do ano");
+(function(){
+  var guardado = JSON.stringify(S), mesGuardado = MES;
+  S = estadoVazio(); MES = "2026-07";
+  var catR = S.categorias.filter(function(c){ return c.tipo === "rendimento"; })[0].id;
+  var cat = catPorNome("Alimentação");
+
+  var vazio = dadosAno("2026");
+  eq(vazio.comDados.length, 0, "um ano sem movimentos não tem meses com dados");
+  eq(vazio.rend, 0, "nem rendimento");
+
+  // Seis meses de 2026 e os mesmos de 2025, para comparar
+  [1,2,3,4,5,6].forEach(function(m){
+    var mm = "2026-"+String(m).padStart(2,"0");
+    S.movimentos.push({id:"a"+m, data:mm+"-10", tipo:"despesa", descricao:"G", categoriaId:cat, membroId:"", valor:400});
+    S.movimentos.push({id:"ar"+m, data:mm+"-01", tipo:"rendimento", descricao:"S", categoriaId:catR, membroId:"", valor:2000});
+    var m5 = "2025-"+String(m).padStart(2,"0");
+    S.movimentos.push({id:"b"+m, data:m5+"-10", tipo:"despesa", descricao:"G", categoriaId:cat, membroId:"", valor:320});
+    S.movimentos.push({id:"br"+m, data:m5+"-01", tipo:"rendimento", descricao:"S", categoriaId:catR, membroId:"", valor:1900});
+  });
+  S.notas["2026-03"] = "Férias";
+  S.fechados["2026-02"] = {em:"2026-03-01"};
+  limparCacheCredito();
+
+  var d = dadosAno("2026");
+  eq(d.comDados.length, 6, "seis meses com movimentos");
+  eq(d.rend, 12000, "o rendimento do ano soma os seis meses", 0.01);
+  eq(d.desp, 2400, "e a despesa também", 0.01);
+  eq(d.saldo, d.rend - d.desp, "o saldo fecha", 0.01);
+  eq(d.taxa, (d.rend - d.desp) / d.rend * 100, "a taxa de poupança é o saldo sobre o rendimento", 0.01);
+  eq(d.notas.length, 1, "as notas do ano são recolhidas");
+  eq(d.fechados, 1, "e os meses fechados contados");
+  eq(d.linhas.length, 12, "as doze linhas existem sempre");
+  ok(d.linhas.filter(function(x){ return !x.temDados; }).length === 6, "seis sem dados");
+
+  var ali = d.cats.filter(function(x){ return x.cat.id === cat; })[0];
+  ok(ali != null, "a categoria com gasto aparece");
+  eq(ali.total, 2400, "com o total do ano", 0.01);
+  eq(ali.antes, 1920, "e o do ano anterior", 0.01);
+  eq(ali.pct, (2400-1920)/1920*100, "a variação face ao ano anterior", 0.01);
+  ok(d.melhor != null && d.pior != null, "há melhor e pior mês");
+
+  MES = mesGuardado; S = JSON.parse(guardado); limparCacheCredito();
+})();
+
 G("escalas de dinheiro dos deslizadores");
 (function(){
   /* Os tetos chegam aos milhões, mas o passo em baixo tem de continuar
