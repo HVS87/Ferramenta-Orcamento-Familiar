@@ -1645,6 +1645,82 @@ G("visita guiada");
   eq(qq(".tut-alvo").length, 0, "sem destaques órfãos");
   ok(q("#tutFundo") == null, "sem pano de fundo órfão");
 
+  /* Ao concluir com a família de demonstração ainda por tocar, pergunta-se
+     o que lhe fazer — e explica-se o caminho para começar um orçamento novo,
+     que é a dúvida que fica de quem acabou de ver uma apresentação. */
+  var dlg = q("#modalHost .dialog");
+  ok(dlg != null, "concluir pergunta o que fazer ao exemplo");
+  if (dlg){
+    var td = dlg.innerText;
+    ok(/exemplo|demonstra/i.test(td), "diz que aquela família é de exemplo");
+    ok(/Ana/.test(td) && /Bruno/.test(td), "e chama-lhe pelos nomes");
+    ok(/Dados/.test(td) && /Apagar tudo/.test(td),
+       "explica onde se apaga para começar de novo");
+    ok(/ponto/i.test(td) && /partida/i.test(td),
+       "e que a seguir aparecem os pontos de partida");
+    ok(q('#modalHost [data-dlg="ficar"]') != null, "há a saída de continuar a explorar");
+    ok(q('#modalHost [data-dlg="apagar"]') != null, "e a de apagar e começar o seu");
+    /* Num telemóvel deitado sobram 375 px de altura: um diálogo mais alto do
+       que o ecrã tem de se deslocar por dentro, senão os botões ficam fora
+       de alcance e não há como responder à pergunta. */
+    var est = getComputedStyle(dlg);
+    ok(/auto|scroll/.test(est.overflowY), "o diálogo desloca-se se não couber", est.overflowY);
+    ok(est.maxHeight !== "none", "porque tem altura máxima", est.maxHeight);
+    // Fechar pelo lado de fora nunca pode apagar: apagar tem de ser dito
+    q("#modalHost .overlay").dispatchEvent(new MouseEvent("click", {bubbles:true}));
+    ok(temDados(), "clicar fora do diálogo não apaga nada");
+    ok(q("#modalHost .dialog") == null, "mas fecha-o");
+    despedidaDaVisita();   // reabre para continuar o teste
+  }
+
+  // Continuar a explorar: fica tudo, e mostra-se onde é que depois se apaga
+  clicar('#modalHost [data-dlg="ficar"]');
+  ok(q("#modalHost .dialog") == null, "escolher continuar fecha o diálogo");
+  ok(temDados(), "e os dados ficam");
+  eq(S.exemploDemo, true, "ainda marcados como demonstração");
+  ok(q("#menuBtn").classList.contains("aponta"), "o menu Dados fica apontado");
+  irA("painel");
+  ok(/família de exemplo/i.test(texto()),
+     "e o painel passa a lembrar que aqueles números não são de ninguém");
+
+  // Apagar: leva ao ecrã de boas-vindas com os pontos de partida à vista
+  var paletaAntes = S.paleta;
+  S.paleta = "oceano"; S.texto = "grande";
+  clicar('.dica [data-act="demoApagar"]');
+  eq(temDados(), 0, "apagar leva mesmo a família");
+  eq(S.exemploDemo, false, "e a marca de demonstração vai com ela");
+  eq(S.tutorialVisto, true, "a visita continua dada por vista");
+  eq(S.paleta, "oceano", "o tema é escolha de quem cá está, e fica");
+  eq(S.texto, "grande", "o tamanho de texto também");
+  ok(q(".perfis") != null, "o ecrã de boas-vindas volta com os pontos de partida");
+  ok(q(".perfis.aponta") != null, "e são eles que ficam apontados");
+  ok(podeDesfazer(), "um engano desfaz-se");
+  desfazer();
+  ok(temDados(), "e desfazer devolve a família");
+  eq(S.exemploDemo, true, "com a marca e tudo");
+  S.paleta = paletaAntes; S.texto = "normal"; aplicarTema();
+
+  /* Mexer no orçamento tira a marca — nunca se oferece apagar o que já é
+     trabalho de alguém. Mexer só na interface não conta. */
+  comExemplo();
+  eq(S.exemploDemo, true, "o exemplo acabado de carregar está intacto");
+  alterar(function(){ S.paleta = "floresta"; });
+  eq(S.exemploDemo, true, "mudar a paleta não faz dele um orçamento a sério");
+  alterar(function(){ S.dicasOcultas = ["seja qual for"]; });
+  eq(S.exemploDemo, true, "arrumar uma sugestão também não");
+  alterar(function(){ S.movimentos.push({id:"mvX", data: MES+"-05", descricao:"Meu café",
+    valor:-1.2, categoriaId: S.categorias[0].id, membroId:"", tipo:"despesa"}); });
+  eq(S.exemploDemo, false, "mas lançar um movimento sim");
+  clicar('header [data-act="tutorialIniciar"]');
+  for (var j = 0; j < total; j++) clicar('[data-act="tutorialSeguinte"]');
+  ok(q("#modalHost .dialog") == null,
+     "e com dados tocados a visita já não se oferece para os apagar");
+  q("#modalHost").innerHTML = "";
+  S.paleta = paletaAntes; aplicarTema();
+
+  comExemplo();
+  S.tutorialVisto = false;
+
   // Anterior recua; Esc sai
   clicar('header [data-act="tutorialIniciar"]');
   clicar('[data-act="tutorialSeguinte"]');
@@ -3180,6 +3256,97 @@ G("arranque por perfil e estados vazios");
   S = normalizar(backupS);
   limparCacheCredito();
   render();
+})();
+
+G("tipografia: sem rede, do sistema, e algarismos que alinham");
+(function(){
+  comExemplo();
+  /* A aplicação é um ficheiro só e tem de funcionar sem rede. Um tipo de
+     letra pedido a um servidor estraga isso em silêncio: o texto aparece,
+     mas primeiro fica invisível ou noutro tipo, e num avião não chega. */
+  var fonte = document.documentElement.outerHTML;
+  eq((fonte.match(/@font-face/g) || []).length, 0, "não há tipos de letra embutidos por descarregar");
+  ok(!/@import/.test(fonte), "nem folhas de estilo importadas");
+  eq(qq('link[rel~="stylesheet"], link[rel="preconnect"]').length, 0, "nem ligações a servidores de tipos");
+  var externos = performance.getEntriesByType("resource")
+    .map(function(e){ return e.name; })
+    .filter(function(n){ return !/^(blob|data):/.test(n) && n.indexOf(location.origin) !== 0; });
+  eq(externos.length, 0, "e nenhum pedido saiu para fora", externos.slice(0, 3).join(", "));
+
+  /* `system-ui` à frente: cada aparelho usa o seu tipo de interface. Um nome
+     concreto antes dele impõe o mesmo tipo em todo o lado — e há tipos que
+     estão instalados sem serem o do sistema, como o Avenir Next no macOS. */
+  var pilha = getComputedStyle(document.body).fontFamily;
+  ok(/^\s*system-ui/.test(pilha), "a pilha começa em system-ui", pilha);
+  ok(!/Avenir/.test(pilha), "sem tipos que não sejam de interface em nenhum sistema");
+  ok(/Emoji/.test(pilha), "e com recurso de emoji, porque os ícones são emoji");
+
+  /* Algarismos de largura fixa onde há números a alinhar em coluna. */
+  irA("painel");
+  var svgTexto = q("#app svg text");
+  if (svgTexto) eq(getComputedStyle(svgTexto).fontVariantNumeric, "tabular-nums",
+     "os rótulos dos gráficos têm algarismos de largura fixa");
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  var valor = qq("#app td.num")[0];
+  if (valor) eq(getComputedStyle(valor).fontVariantNumeric, "tabular-nums",
+     "e as colunas de dinheiro também");
+  var dia = q("#app tr.diaCabec .dv");
+  if (dia) eq(getComputedStyle(dia).fontVariantNumeric, "tabular-nums",
+     "e os subtotais de cada dia");
+})();
+
+G("alvos de dedo: a coluna de seleção");
+(function(){
+  comExemplo();
+  irA("despesas");
+  clicar('[data-act="secDespesa"][data-v="movimentos"]');
+  var td = q("#app td.colSel");
+  ok(td != null, "os movimentos têm coluna de seleção");
+  if (td){
+    var lab = td.querySelector("label.celSel"), cx = td.querySelector('input[type="checkbox"]');
+    ok(lab != null, "com uma etiqueta a envolver a caixa");
+    ok(cx != null, "e a caixa lá dentro");
+    /* A etiqueta faz da célula inteira um alvo: quem toca ao lado da caixa
+       ainda marca a linha. Sem ela, o alvo era a caixa e mais nada. */
+    if (lab && cx){
+      var antes = Object.keys(ui.movSel || {}).length;
+      lab.click();
+      ok(Object.keys(ui.movSel || {}).length !== antes, "tocar na célula, e não na caixa, marca a linha");
+      lab.click();
+
+      var rc = cx.getBoundingClientRect();
+      if (rc.width > 0){
+        ok(Math.abs(rc.width - rc.height) <= 1,
+           "a caixa é quadrada, e não um retângulo esticado", Math.round(rc.width)+"×"+Math.round(rc.height));
+      }
+      /* Ao dedo o alvo cresce; ao rato a coluna não rouba espaço à tabela.
+         A regra tem de estar no atributo de aparelho e não só na media query:
+         um telemóvel deitado tem 844 px de largura, e há aparelhos de toque
+         que declaram ponteiro fino — em qualquer dos casos ela não dispara. */
+      var raiz = document.documentElement, antesDisp = raiz.getAttribute("data-dispositivo");
+      raiz.setAttribute("data-dispositivo", "telemovel");
+      var comDedo = td.getBoundingClientRect().width;
+      raiz.setAttribute("data-dispositivo", "desktop");
+      var comRato = td.getBoundingClientRect().width;
+      if (antesDisp) raiz.setAttribute("data-dispositivo", antesDisp);
+      else raiz.removeAttribute("data-dispositivo");
+      if (comRato > 0){
+        ok(comDedo >= 44, "ao dedo a coluna dá 44 px de alvo", Math.round(comDedo));
+        ok(comRato < comDedo, "ao rato encolhe e devolve a largura à tabela", Math.round(comRato));
+      }
+    }
+  }
+
+  // A fita de meses é estreita de propósito, mas não ao ponto de não se acertar
+  var raiz = document.documentElement, antes = raiz.getAttribute("data-dispositivo");
+  raiz.setAttribute("data-dispositivo", "telemovel");
+  var mes = q("#fitaMeses button");
+  if (mes && mes.getBoundingClientRect().width > 0)
+    ok(mes.getBoundingClientRect().width >= 32, "os meses da fita alargam ao dedo",
+       Math.round(mes.getBoundingClientRect().width));
+  if (antes) raiz.setAttribute("data-dispositivo", antes); else raiz.removeAttribute("data-dispositivo");
+  aplicarOrientacao();
 })();
 
 G("acessibilidade e relatório");
