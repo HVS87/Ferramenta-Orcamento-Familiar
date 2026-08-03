@@ -3302,6 +3302,349 @@ G("arranque por perfil e estados vazios");
   render();
 })();
 
+G("texto do utilizador não parte o desenho");
+(function(){
+  comExemplo();
+  /* Os nomes vêm de quem usa isto: o número de uma apólice, uma referência de
+     contrato, um nome de objetivo escrito de enfiada. Uma palavra comprida sem
+     espaços que não caiba alarga o contentor, e com ele a página inteira — num
+     telemóvel a página passa a andar de lado e o desenho todo deriva. */
+  var LONGO = "Supercalifragilisticexpialidocious";
+  var FRASE = "Pagamento mensal referente ao contrato de fornecimento de energia "+
+              "elétrica da residência principal do agregado familiar";
+  var SEM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  S.membros[0].nome = LONGO + " " + LONGO;
+  S.categorias[0].nome = LONGO;
+  if (S.movimentos[0]) S.movimentos[0].descricao = FRASE;
+  if (S.movimentos[1]) S.movimentos[1].descricao = SEM + SEM;
+  if (S.recorrentes[0]) S.recorrentes[0].nome = FRASE;
+  if (S.objetivos[0]) S.objetivos[0].nome = SEM;
+  if (S.ativos[0]) S.ativos[0].nome = FRASE;
+  if (S.creditos[0]) S.creditos[0].nome = SEM;
+  S.notas[MES] = SEM;
+  guardar();
+
+  var raiz = document.documentElement;
+  ok(/anywhere|break-word/.test(getComputedStyle(q("#app")).overflowWrap),
+     "o texto do utilizador pode partir palavras que não caibam",
+     getComputedStyle(q("#app")).overflowWrap);
+
+  var transbordos = [];
+  ["painel","rendimento","despesas","credito","objetivos","estrategias","fiscal","config"]
+    .forEach(function(v){
+      irA(v);
+      var x = raiz.scrollWidth - raiz.clientWidth;
+      if (x > 1) transbordos.push(v + ": " + x + "px");
+    });
+  eq(transbordos.length, 0, "e a página não passa a andar de lado em vista nenhuma",
+     transbordos.join("; "));
+  comExemplo();
+})();
+
+G("detalhe por categoria alcançável sem rato");
+(function(){
+  comExemplo();
+  irA("painel");
+  /* As fatias do donut só respondem ao ponteiro — são desenho. O comando é a
+     legenda, e era feita de `div`: a função de ver só uma categoria não
+     existia para quem navega por teclado. */
+  var bts = qq("#app .legend button[data-foco]");
+  ok(bts.length > 0, "a legenda do donut é feita de botões", bts.length);
+  if (!bts.length) return;
+  eq(bts.filter(function(b){ return b.tabIndex >= 0; }).length, bts.length,
+     "todos alcançáveis por tabulação");
+  ok(/ver só esta categoria/i.test(bts[0].getAttribute("aria-label") || ""),
+     "e cada um diz o que faz", bts[0].getAttribute("aria-label"));
+  ok(/^(true|false)$/.test(bts[0].getAttribute("aria-pressed") || ""),
+     "anunciando se está ou não aplicado");
+
+  var nome = bts[0].dataset.foco;
+  bts[0].click();
+  ok(ui.donutFoco && ui.donutFoco.nome === nome, "carregar aplica o detalhe da categoria");
+  var marcado = qq("#app .legend button[data-foco]").filter(function(b){ return b.dataset.foco === nome; })[0];
+  eq(marcado ? marcado.getAttribute("aria-pressed") : "", "true", "e fica marcado");
+  marcado.click();
+  ok(!ui.donutFoco, "carregar outra vez tira o detalhe");
+
+  // O gráfico continua a servir quem usa ponteiro
+  var fatia = q("#app svg [data-foco]");
+  ok(fatia != null, "as fatias do gráfico continuam lá");
+  if (fatia){
+    fatia.dispatchEvent(new MouseEvent("click", {bubbles:true}));
+    ok(!!ui.donutFoco, "e continuam a responder ao ponteiro");
+    ui.donutFoco = null; render();
+  }
+})();
+
+G("ida e volta pela cópia de segurança");
+(function(){
+  comExemplo();
+  /* O que a exportação escreve é `JSON.stringify(S, null, 2)`, e o que a
+     importação faz é `normalizar(JSON.parse(...))`. Entre um e outro tem de
+     passar tudo o que as pessoas escrevem — aspas, barras, acentos, emoji,
+     quebras de linha — sem se estragar pelo caminho. */
+  S.membros[0].nome = 'Aspas "duplas" e \'simples\' & <tags> \\barras';
+  S.categorias[0].nome = "Acentuação: ãõçéêà — travessão, «aspas», emoji 🛒";
+  S.notas[MES] = "Linha 1\nLinha 2\tcom tabulação";
+  if (S.objetivos[0]) S.objetivos[0].nome = "Meta   com nulo";
+  guardar();
+
+  var exportado = JSON.stringify(S, null, 2);
+  var nomeMembro = S.membros[0].nome, nomeCat = S.categorias[0].nome, nota = S.notas[MES];
+
+  // Apagar tudo e reimportar pelo mesmo caminho do importador
+  S = estadoVazio(); guardar();
+  eq(temDados(), 0, "apagou-se tudo antes de reimportar");
+  S = normalizar(JSON.parse(exportado)); limparCacheCredito(); guardar(); render();
+
+  eq(S.membros[0].nome, nomeMembro, "as aspas, os apóstrofos e as barras voltam intactos");
+  eq(S.categorias[0].nome, nomeCat, "os acentos, o travessão e o emoji também");
+  eq(S.notas[MES], nota, "e as quebras de linha e tabulações dentro das notas");
+  ok(S.objetivos[0] == null || S.objetivos[0].nome.indexOf(" ") >= 0,
+     "até um carácter nulo atravessa sem partir a leitura");
+
+  /* A primeira volta acrescenta o que `normalizar` completa; da segunda em
+     diante tem de ser ponto fixo, senão cada cópia mudava o ficheiro. */
+  var primeira = JSON.stringify(S);
+  S = normalizar(JSON.parse(JSON.stringify(S, null, 2))); limparCacheCredito();
+  eq(JSON.stringify(S), primeira, "exportar e importar outra vez devolve o mesmo, ao byte");
+  comExemplo();
+})();
+
+G("aviso de uso responsável ao criar um perfil");
+(function(){
+  /* Quem está a semear o seu primeiro orçamento é quem mais precisa de saber
+     o que isto é — e o que não é. O aviso vem antes de ser criado seja o que
+     for, e tem de ser aceite: fechá-lo não cria nada. */
+  localStorage.removeItem(STORE_KEY);
+  S = estadoVazio(); MES = isoMes(hoje()); contextoLimpo(); irPara("painel");
+  eq(temDados(), 0, "parte-se de um orçamento vazio");
+
+  clicar('[data-act="perfilAgregado"]');
+  var texto = q("#app").innerText;
+  ok(/gratuita e simples/i.test(texto), "o ecrã de boas-vindas avisa que a ferramenta é simples e gratuita");
+  ok(/uso responsável/i.test(texto), "e que se destina a uso responsável");
+  ok(/confirmar por si/i.test(texto), "e que os números são para confirmar");
+
+  clicar('[data-act="perfilAplicar"]');
+  var d = q("#modalHost .dialog");
+  ok(d != null, "«Começar assim» abre o aviso antes de semear");
+  eq(temDados(), 0, "e nada foi criado ainda");
+  if (d){
+    var t = d.innerText;
+    ok(/não é aconselhamento/i.test(t), "o aviso diz que não é aconselhamento");
+    ok(/verificadas de forma independente/i.test(t), "que os cálculos se verificam de forma independente");
+    ok(/Autoridade Tribut/i.test(t) && /Segurança Social/i.test(t),
+       "e diz junto de quem — não deixa a verificação como boa intenção vaga");
+    ok(/não se responsabiliza/i.test(t), "declina responsabilidade pelo impacto do uso");
+    ok(/decisões são suas/i.test(t), "e devolve a decisão a quem a toma");
+    ok(/neste navegador/i.test(t), "e aproveita para dizer onde ficam os dados");
+  }
+
+  // Cancelar não cria nada, e não faz perder a escolha já feita
+  clicar('#modalHost [data-dlg="no"]');
+  ok(q("#modalHost .dialog") == null, "cancelar fecha o aviso");
+  eq(temDados(), 0, "sem criar nada");
+  ok(ui.perfil && ui.perfil.agregado, "e sem esquecer o agregado que já estava escolhido");
+
+  // Clicar fora é não aceitar — criar dados exige dizer que sim
+  clicar('[data-act="perfilAplicar"]');
+  q("#modalHost .overlay").dispatchEvent(new MouseEvent("click", {bubbles:true}));
+  eq(temDados(), 0, "fechar pelo lado de fora também não cria nada");
+
+  // Aceite, o ponto de partida é semeado como dantes
+  clicar('[data-act="perfilAplicar"]');
+  clicar('#modalHost [data-dlg="yes"]');
+  ok(q("#modalHost .dialog") == null, "aceitar fecha o aviso");
+  ok(S.membros.length > 0, "e aí sim, semeia os membros");
+  ok(S.recorrentes.length > 0, "e as despesas fixas típicas");
+  ok(podeDesfazer(), "continuando a poder desfazer-se");
+
+  /* Um aviso que aparece uma vez e nunca mais não serve a quem o queira
+     reler seis meses depois. */
+  irA("config");
+  var sobre = qq("#app .card").filter(function(c){ return /Sobre esta ferramenta/.test(c.textContent); })[0];
+  ok(sobre != null, "o aviso fica relegível nas Definições");
+  if (sobre){
+    ok(/não se responsabiliza/i.test(sobre.innerText), "com o mesmo texto do arranque");
+    ok(/verificadas de forma independente/i.test(sobre.innerText), "e a mesma exigência de verificação");
+  }
+  comExemplo();
+})();
+
+G("custo de trabalhar com um orçamento grande");
+(function(){
+  comExemplo();
+  /* Cinco anos de movimentos é o que um agregado que use isto a sério tem ao
+     fim de cinco anos. Tudo o que se segue é medido com esse peso em cima,
+     porque é aí que as folgas se acabam — e num telemóvel modesto os tempos
+     daqui multiplicam-se por três ou quatro. */
+  var cats = S.categorias.map(function(c){ return c.id; });
+  var base = new Date(2021, 7, 1), muitos = [];
+  for (var d = 0; d < 365 * 5; d++){
+    var dia = new Date(base.getTime() + d * 86400000);
+    for (var k = 0; k < 1 + (d % 3); k++){
+      muitos.push({id:"mvG"+d+"_"+k, data: dia.toISOString().slice(0,10),
+        descricao:"Movimento "+d+"/"+k, valor:-(5 + ((d*7 + k*13) % 120)),
+        categoriaId: cats[(d+k) % cats.length], membroId:"", tipo:"despesa"});
+    }
+  }
+  S.movimentos = S.movimentos.concat(muitos);
+  guardar();
+  var estadoKB = Math.round(JSON.stringify(S).length / 1024);
+  ok(estadoKB > 400, "o estado de cinco anos pesa o que se espera", estadoKB + " KB");
+
+  /* O histórico guarda fotografias do estado inteiro. A 550 KB cada, quarenta
+     passos seriam vinte e dois megabytes — o tecto de bytes tem de cortar
+     muito antes disso, e sem deixar de haver o que desfazer. */
+  historico = {atras: [], frente: []};
+  for (var i = 0; i < 50; i++){
+    alterar(function(){ S.projecao.anos = (S.projecao.anos % 30) + 1; }, "medida " + i);
+  }
+  var bytes = historico.atras.reduce(function(s, h){ return s + h.json.length; }, 0);
+  ok(historico.atras.length < 50, "o histórico corta antes dos cinquenta passos",
+     historico.atras.length + " passos");
+  ok(bytes <= HIST_MAX_BYTES, "e fica dentro do tecto de bytes",
+     Math.round(bytes/1048576) + " MB de " + Math.round(HIST_MAX_BYTES/1048576));
+  ok(podeDesfazer(), "sem deixar de haver o que desfazer");
+
+  /* `alterar` serializa o estado para o comparar; `guardar` voltava a
+     serializá-lo logo a seguir, e com este peso são 550 KB percorridos duas
+     vezes por cada alteração, mais o lixo que isso deixa. */
+  var pedidos = 0;
+  var real = guardar;
+  window.guardar = function(j){ if (j == null) pedidos++; return real.apply(this, arguments); };
+  alterar(function(){ S.projecao.inflacao = 2.5; });
+  window.guardar = real;
+  eq(pedidos, 0, "uma alteração normal não manda serializar o estado outra vez");
+  eq(localStorage.getItem(STORE_KEY), JSON.stringify(S), "e o que fica no disco é o estado tal e qual");
+
+  // Sem nada dado, `guardar` continua a serializar por si
+  S.projecao.inflacao = 4;
+  guardar();
+  eq(JSON.parse(localStorage.getItem(STORE_KEY)).projecao.inflacao, 4,
+     "e quem chamar `guardar` sem texto nenhum é servido na mesma");
+  comExemplo();
+})();
+
+G("desenhar mil vezes não deixa lixo para trás");
+(function(){
+  comExemplo();
+  /* Cada desenho substitui o conteúdo do `#app`. Se sobrasse alguma coisa —
+     um cartão órfão, um diálogo por fechar, um destaque esquecido — a conta
+     de nós subia a cada passagem, e ao fim de uma sessão longa a página
+     ficava pesada sem razão visível. Compara-se sempre a mesma vista consigo
+     própria: vistas diferentes têm tamanhos diferentes por natureza, e
+     comparar `config` com `despesas` não diria nada sobre fugas. */
+  var vistas = ["painel","rendimento","despesas","credito","objetivos","estrategias","fiscal","config"];
+  var cresceram = [];
+  vistas.forEach(function(v){
+    irA(v);
+    var antes = document.querySelectorAll("*").length;
+    for (var i = 0; i < 25; i++) render();
+    var depois = document.querySelectorAll("*").length;
+    if (Math.abs(depois - antes) > 2) cresceram.push(v + ": " + antes + " → " + depois);
+  });
+  eq(cresceram.length, 0, "vinte e cinco desenhos seguidos não engordam vista nenhuma",
+     cresceram.join("; "));
+
+  // E navegar em ciclo volta sempre ao mesmo tamanho na mesma vista
+  irA("painel");
+  var painelAntes = document.querySelectorAll("*").length;
+  for (var j = 0; j < 60; j++) irA(vistas[j % vistas.length]);
+  irA("painel");
+  ok(Math.abs(document.querySelectorAll("*").length - painelAntes) <= 2,
+     "e sessenta navegações devolvem o painel do mesmo tamanho",
+     painelAntes + " → " + document.querySelectorAll("*").length);
+  eq(qq("#modalHost .dialog").length, 0, "sem diálogos órfãos");
+  eq(qq(".tut-alvo").length, 0, "sem destaques órfãos");
+  eq(qq(".aponta").length, 0, "sem indicações órfãs");
+})();
+
+G("guardar como aplicação");
+(function(){
+  comExemplo();
+  irA("config");
+  var cartao = qq("#app .card").filter(function(c){ return /Guardar como aplicação/.test(c.textContent); })[0];
+  ok(cartao != null, "há cartão de instalação nas Definições");
+  if (!cartao) return;
+
+  ok(/ícone próprio|já está instalada|a partir do disco/i.test(cartao.innerText),
+     "que diz o que a instalação dá, ou o estado em que está");
+  ok(/não copia nada/i.test(cartao.innerText),
+     "e tranquiliza sobre os dados, que é a primeira dúvida de quem instala");
+
+  /* O iPhone e o iPad não leem o manifesto para o ícone do ecrã principal:
+     querem um `apple-touch-icon`, e só em PNG. A aplicação não tem ficheiros
+     de imagem, por isso o ícone é desenhado num `canvas` em tempo de execução. */
+  var l = q('link[rel="apple-touch-icon"]');
+  ok(l != null, "há ícone de ecrã principal para o Safari");
+  if (l) ok(/^data:image\/png/.test(l.href), "e é PNG, que é o único que o Safari aceita ali",
+            l.href.slice(0, 24));
+
+  // A cor da barra do sistema segue a paleta, senão fica azul por cima de verde
+  var meta = q('meta[name="theme-color"]');
+  ok(meta != null, "a barra do sistema tem cor declarada");
+  var paletaAntes = S.paleta;
+  var cores = [], icones = [];
+  ["meianoite", "floresta", "areia"].forEach(function(p){
+    S.paleta = p; aplicarTema();
+    cores.push(meta.getAttribute("content"));
+    icones.push(q('link[rel="apple-touch-icon"]').href.length);
+  });
+  S.paleta = paletaAntes; aplicarTema();
+  ok(new Set(cores).size === 3, "e muda com a paleta escolhida", cores.join(" "));
+  ok(new Set(icones).size === 3, "tal como o ícone, que é redesenhado na cor de acento",
+     icones.join(" "));
+
+  /* Desenhar o PNG custa perto de sete milissegundos — quase tudo o que
+     `aplicarTema` gasta — e o desenho só muda quando a cor muda. Repetido à
+     toa, era meio quadro de animação deitado fora a cada toque no tema. */
+  var iconeAntes = q('link[rel="apple-touch-icon"]').href;
+  var t0 = performance.now();
+  for (var i = 0; i < 30; i++) aplicarIconeApp();
+  var repetido = (performance.now() - t0) / 30;
+  ok(repetido < 0.5, "repetir sem mudar de cor não redesenha nada",
+     repetido.toFixed(3) + " ms");
+  eq(q('link[rel="apple-touch-icon"]').href, iconeAntes, "e o ícone é o mesmo");
+
+  /* O convite do navegador tem de ser guardado quando aparece — perde-se se
+     não for — e gasta-se ao ser usado. Sem convite não há botão: fingir que
+     há dava um botão que não faz nada. */
+  var conviteAntes = _conviteInstalar;
+  _conviteInstalar = null; render();
+  ok(q('[data-act="appInstalar"]') == null, "sem convite do navegador, não há botão");
+
+  var pediu = 0;
+  var ev = new Event("beforeinstallprompt");
+  ev.prompt = function(){ pediu++; };
+  ev.userChoice = Promise.resolve({outcome:"dismissed"});
+  window.dispatchEvent(ev);
+  ok(_conviteInstalar != null, "o convite é guardado quando o navegador o dá");
+  irA("config");
+  ok(q('[data-act="appInstalar"]') != null, "e aí aparece o botão");
+  clicar('[data-act="appInstalar"]');
+  eq(pediu, 1, "carregar pede a instalação ao navegador");
+  ok(_conviteInstalar == null, "e o convite gasta-se: só serve uma vez");
+  _conviteInstalar = conviteAntes;
+
+  // Requisitos do Chrome e do Android, listados para quem não vê o botão
+  ok(typeof verificarRequisitos === "function", "há verificação dos requisitos de instalação");
+  var estadoAntes = JSON.parse(JSON.stringify(_requisitos));
+  _requisitos = {feito:true, https:false, manifesto:true, icones:false, sw:true};
+  irA("config");
+  cartao = qq("#app .card").filter(function(c){ return /Guardar como aplicação/.test(c.textContent); })[0];
+  ok(/https/i.test(cartao.innerText), "com o endereço em falta, di-lo");
+  ok(/Ícone de 192/i.test(cartao.innerText), "e o ícone também");
+  ok(!/Service worker ativo/i.test(cartao.innerText), "e não acusa o que está cumprido");
+  _requisitos = {feito:true, https:true, manifesto:true, icones:true, sw:true};
+  irA("config");
+  cartao = qq("#app .card").filter(function(c){ return /Guardar como aplicação/.test(c.textContent); })[0];
+  ok(/tudo pronto/i.test(cartao.innerText), "com tudo cumprido, di-lo em vez de listar faltas");
+  _requisitos = estadoAntes;
+  render();
+})();
+
 G("contraste das oito paletas, nos dois modos");
 (function(){
   comExemplo();
